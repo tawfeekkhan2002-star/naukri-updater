@@ -22,7 +22,7 @@ def generate_file_key(length=14):
 
 
 def load_cookies_into_session(session, cookie_string):
-    """Parses raw Cookie header string into a requests.Session."""
+    """Loads the raw Cookie header string into a requests.Session."""
     for item in cookie_string.split(";"):
         if "=" in item:
             name, value = item.strip().split("=", 1)
@@ -30,7 +30,7 @@ def load_cookies_into_session(session, cookie_string):
 
 
 def refresh_access_token(session, fallback_bearer):
-    """Attempts to silently refresh the 1-hour nauk_at token using saved cookies."""
+    """Silently refreshes the 1-hour nauk_at token using saved cookies."""
     print("Checking/refreshing session token...")
     try:
         res = session.get(
@@ -46,7 +46,6 @@ def refresh_access_token(session, fallback_bearer):
     except Exception as e:
         print(f"Session check warning: {e}")
 
-    # Grab updated nauk_at from session cookies if Naukri refreshed it
     fresh_token = session.cookies.get("nauk_at")
     if fresh_token:
         return f"Bearer {fresh_token}"
@@ -59,7 +58,6 @@ def main():
         exit(1)
 
     print("Starting Naukri Resume Update...")
-    # Random delay (15–90 seconds) so requests never hit at the exact same second
     delay = random.randint(15, 90)
     print(f"Waiting {delay}s before request...")
     time.sleep(delay)
@@ -82,7 +80,7 @@ def main():
         "user-agent": USER_AGENT,
     }
 
-    # Step 1: Upload PDF to file validation endpoint
+    # Step 1: Upload PDF to Naukri's file validation endpoint
     print(f"Uploading {upload_filename} (fileKey: {file_key})...")
     with open("Resume.pdf", "rb") as f:
         upload_res = session.post(
@@ -106,7 +104,7 @@ def main():
         print(f"Upload failed: {upload_res.text}")
         exit(1)
 
-    # Step 2: Link uploaded file to your Naukri profile
+    # Step 2: Link the uploaded file to your Naukri profile
     print("Linking resume to profile...")
     save_headers = {
         **base_headers,
