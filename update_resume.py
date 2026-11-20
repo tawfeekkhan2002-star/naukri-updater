@@ -3,7 +3,7 @@ import time
 import random
 import string
 from datetime import datetime
-from curl_cffi import requests
+from curl_cffi import requests, CurlMime
 
 PROFILE_ID = os.environ.get("PROFILE_ID")
 BEARER_TOKEN = os.environ.get("NAUKRI_BEARER")
@@ -54,7 +54,7 @@ def main():
     with open("Resume.pdf", "rb") as f:
         pdf_bytes = f.read()
 
-    mp = requests.CurlMime()
+    mp = CurlMime()
     mp.addpart(name="formKey", data="F51f8e7e54e205")
     mp.addpart(name="file", content_type="application/pdf", filename=upload_filename, data=pdf_bytes)
     mp.addpart(name="fileName", data=upload_filename)
