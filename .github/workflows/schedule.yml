@@ -1,0 +1,29 @@
+name: Daily Naukri Resume Update
+
+on:
+  schedule:
+    # Runs at 03:30 UTC every day, which is exactly 09:00 AM IST
+    - cron: '30 3 * * *'
+  workflow_dispatch: # Allows you to click a "Run" button manually for testing
+
+jobs:
+  update-resume:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v3
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Install Dependencies
+        run: pip install requests
+
+      - name: Run Update Script
+        env:
+          PROFILE_ID: ${{ secrets.PROFILE_ID }}
+          NAUKRI_BEARER: ${{ secrets.NAUKRI_BEARER }}
+          NAUKRI_COOKIE: ${{ secrets.NAUKRI_COOKIE }}
+        run: python update_resume.py
