@@ -16,40 +16,10 @@ USER_AGENT = (
 )
 
 
-def generate_file_key(length=14):
+def generate_file_key():
+    """Generates a 14-character Naukri fileKey starting with 'U'."""
     chars = string.ascii_letters + string.digits
-    return "".join(random.choices(chars, k=length))
-
-
-def load_cookies_into_session(session, cookie_string):
-    """Loads the raw Cookie header string into a requests.Session."""
-    for item in cookie_string.split(";"):
-        if "=" in item:
-            name, value = item.strip().split("=", 1)
-            session.cookies.set(name, value, domain=".naukri.com")
-
-
-def refresh_access_token(session, fallback_bearer):
-    """Silently refreshes the 1-hour nauk_at token using saved cookies."""
-    print("Checking/refreshing session token...")
-    try:
-        res = session.get(
-            "https://www.naukri.com/mnjuser/profile?id=&altresid",
-            headers={
-                "user-agent": USER_AGENT,
-                "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                "accept-language": "en-US,en;q=0.9",
-            },
-            timeout=20,
-        )
-        print(f"Session check HTTP status: {res.status_code}")
-    except Exception as e:
-        print(f"Session check warning: {e}")
-
-    fresh_token = session.cookies.get("nauk_at")
-    if fresh_token:
-        return f"Bearer {fresh_token}"
-    return fallback_bearer
+    return "U" + "".join(random.choices(chars, k=13))
 
 
 def main():
@@ -58,34 +28,30 @@ def main():
         exit(1)
 
     print("Starting Naukri Resume Update...")
-    delay = random.randint(15, 90)
+    delay = random.randint(15, 60)
     print(f"Waiting {delay}s before request...")
     time.sleep(delay)
 
-    session = requests.Session()
-    load_cookies_into_session(session, COOKIE_STRING)
-
-    active_bearer = refresh_access_token(session, BEARER_TOKEN)
     today = datetime.now().strftime("%d-%m-%Y")
     upload_filename = f"Tawfeek_Java_Full_Stack_{today}.pdf"
     file_key = generate_file_key()
 
-    base_headers = {
-        "accept": "application/json",
+    # cURL 1: Upload PDF to validation endpoint (no auth/cookies needed)
+    print(f"Uploading {upload_filename} (fileKey: {file_key})...")
+    upload_headers = {
+        "accept": "application/json, text/javascript, */*; q=0.01",
         "accept-language": "en-US,en;q=0.9",
         "appid": "105",
-        "authorization": active_bearer,
         "origin": "https://www.naukri.com",
-        "referer": "https://www.naukri.com/mnjuser/profile?id=&altresid",
+        "referer": "https://www.naukri.com/",
+        "systemid": "fileupload",
         "user-agent": USER_AGENT,
     }
 
-    # Step 1: Upload PDF to Naukri's file validation endpoint
-    print(f"Uploading {upload_filename} (fileKey: {file_key})...")
     with open("Resume.pdf", "rb") as f:
-        upload_res = session.post(
+        upload_res = requests.post(
             "https://filevalidation.naukri.com/file",
-            headers={**base_headers, "systemid": "fileupload"},
+            headers=upload_headers,
             files={"file": (upload_filename, f, "application/pdf")},
             data={
                 "formKey": "F51f8e7e54e205",
@@ -97,24 +63,28 @@ def main():
         )
 
     print(f"Upload Status: {upload_res.status_code}")
-    if upload_res.status_code in [401, 403]:
-        print("SESSION EXPIRED OR BLOCKED. Refresh NAUKRI_COOKIE in GitHub Secrets.")
-        exit(1)
-    elif upload_res.status_code != 200:
+    if upload_res.status_code != 200 or file_key not in upload_res.text:
         print(f"Upload failed: {upload_res.text}")
         exit(1)
 
-    # Step 2: Link the uploaded file to your Naukri profile
+    # cURL 2: Link uploaded file to your Naukri profile
     print("Linking resume to profile...")
     save_headers = {
-        **base_headers,
+        "accept": "application/json",
+        "accept-language": "en-US,en;q=0.9",
+        "appid": "105",
+        "authorization": BEARER_TOKEN,
         "content-type": "application/json",
+        "cookie": COOKIE_STRING,
+        "origin": "https://www.naukri.com",
+        "referer": "https://www.naukri.com/mnjuser/profile",
         "systemid": "105",
+        "user-agent": USER_AGENT,
         "x-http-method-override": "PUT",
         "x-requested-with": "XMLHttpRequest",
     }
 
-    save_res = session.post(
+    save_res = requests.post(
         f"https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0/users/self/profiles/{PROFILE_ID}/advResume",
         headers=save_headers,
         json={
@@ -127,11 +97,14 @@ def main():
         timeout=30,
     )
 
-    print(f"Link Status: {save_res.status_code}")
+    print(f"Link Status: {save_res.status_code} | Response: {save_res.text}")
     if save_res.status_code in [200, 204]:
         print("✅ Successfully updated Naukri profile.")
+    elif save_res.status_code == 401:
+        print("TOKEN EXPIRED (401). Refresh NAUKRI_BEARER and NAUKRI_COOKIE.")
+        exit(1)
     else:
-        print(f"Failed to link (HTTP {save_res.status_code}): {save_res.text}")
+        print(f"Failed to link (HTTP {save_res.status_code}).")
         exit(1)
 
 
