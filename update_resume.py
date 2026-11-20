@@ -2,8 +2,8 @@ import os
 import time
 import random
 import string
-import requests
 from datetime import datetime
+from curl_cffi import requests
 
 PROFILE_ID = os.environ.get("PROFILE_ID")
 BEARER_TOKEN = os.environ.get("NAUKRI_BEARER")
@@ -36,7 +36,7 @@ def main():
     upload_filename = f"Tawfeek_Java_Full_Stack_{today}.pdf"
     file_key = generate_file_key()
 
-    # cURL 1: Upload PDF to validation endpoint (no auth/cookies needed)
+    # Step 1: Upload PDF to validation endpoint
     print(f"Uploading {upload_filename} (fileKey: {file_key})...")
     upload_headers = {
         "accept": "application/json, text/javascript, */*; q=0.01",
@@ -44,30 +44,37 @@ def main():
         "appid": "105",
         "origin": "https://www.naukri.com",
         "referer": "https://www.naukri.com/",
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-site",
         "systemid": "fileupload",
         "user-agent": USER_AGENT,
     }
 
     with open("Resume.pdf", "rb") as f:
-        upload_res = requests.post(
-            "https://filevalidation.naukri.com/file",
-            headers=upload_headers,
-            files={"file": (upload_filename, f, "application/pdf")},
-            data={
-                "formKey": "F51f8e7e54e205",
-                "fileName": upload_filename,
-                "uploadCallback": "true",
-                "fileKey": file_key,
-            },
-            timeout=30,
-        )
+        pdf_bytes = f.read()
+
+    mp = requests.CurlMime()
+    mp.addpart(name="formKey", data="F51f8e7e54e205")
+    mp.addpart(name="file", content_type="application/pdf", filename=upload_filename, data=pdf_bytes)
+    mp.addpart(name="fileName", data=upload_filename)
+    mp.addpart(name="uploadCallback", data="true")
+    mp.addpart(name="fileKey", data=file_key)
+
+    upload_res = requests.post(
+        "https://filevalidation.naukri.com/file",
+        headers=upload_headers,
+        multipart=mp,
+        impersonate="chrome",
+        timeout=30,
+    )
 
     print(f"Upload Status: {upload_res.status_code}")
     if upload_res.status_code != 200 or file_key not in upload_res.text:
         print(f"Upload failed: {upload_res.text}")
         exit(1)
 
-    # cURL 2: Link uploaded file to your Naukri profile
+    # Step 2: Link uploaded file to your Naukri profile
     print("Linking resume to profile...")
     save_headers = {
         "accept": "application/json",
@@ -78,6 +85,9 @@ def main():
         "cookie": COOKIE_STRING,
         "origin": "https://www.naukri.com",
         "referer": "https://www.naukri.com/mnjuser/profile",
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-origin",
         "systemid": "105",
         "user-agent": USER_AGENT,
         "x-http-method-override": "PUT",
@@ -94,6 +104,7 @@ def main():
                 "textCvContent": None,
             }
         },
+        impersonate="chrome",
         timeout=30,
     )
 
