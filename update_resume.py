@@ -175,7 +175,6 @@ def update_itskills(session, active_bearer, profile_id, itskills_list, current_p
             continue
         seen_in_file.add(name_lower)
 
-        # Match against an unused existing IT skill on Naukri by name
         matched = None
         for ex in existing_itskills:
             ex_id = ex.get("id") or ex.get("sid")
@@ -214,7 +213,6 @@ def update_itskills(session, active_bearer, profile_id, itskills_list, current_p
 
         payload_skills.append(entry)
 
-    # 1. Delete any existing IT skills on Naukri that are not in profile_data.json (including old duplicates)
     for ex in existing_itskills:
         ex_id = ex.get("id") or ex.get("sid")
         ex_name = (ex.get("entitySkill") or ex.get("skill") or ex.get("name") or "").strip()
@@ -222,7 +220,6 @@ def update_itskills(session, active_bearer, profile_id, itskills_list, current_p
             time.sleep(random.randint(2, 5))
             delete_itskill(session, active_bearer, profile_id, ex_id, ex_name)
 
-    # 2. Push the IT skills from profile_data.json
     if not payload_skills:
         print("✅ IT Skills section cleared to match profile_data.json.")
         return
@@ -289,7 +286,6 @@ def update_projects(session, active_bearer, profile_id, projects_list, current_p
             continue
         seen_titles.add(title_lower)
 
-        # Match against an unused existing project on Naukri by title
         matched = None
         for ex in existing_projects:
             ex_id = ex.get("projectId")
@@ -334,14 +330,12 @@ def update_projects(session, active_bearer, profile_id, projects_list, current_p
 
         payload_projects.append(entry)
 
-    # 1. Delete any existing projects on Naukri that are not in profile_data.json (including old duplicates)
     for ex in existing_projects:
         ex_id = ex.get("projectId")
         if ex_id and ex_id not in used_existing_ids:
             time.sleep(random.randint(2, 5))
             delete_project(session, active_bearer, profile_id, ex_id, ex.get("projectTitle", ""))
 
-    # 2. Push the projects from profile_data.json
     if not payload_projects:
         print("✅ Projects section cleared to match profile_data.json.")
         return
@@ -365,6 +359,150 @@ def update_projects(session, active_bearer, profile_id, projects_list, current_p
         exit(1)
     else:
         print(f"Failed to sync Projects (HTTP {res.status_code}).")
+        exit(1)
+
+
+def delete_employment(session, active_bearer, profile_id, employment_id, org=""):
+    """Deletes a single employment entry from Naukri by employmentId."""
+    print(f"🗑️ Deleting extra/removed employment '{org}' (ID: {employment_id})...")
+    res = session.post(
+        f"https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0/users/self/profiles/{profile_id}/employments/{employment_id}",
+        headers=get_fullprofile_headers(active_bearer, "DELETE"),
+        timeout=30,
+    )
+    print(f"Delete Employment Status: {res.status_code}")
+    if res.status_code == 401:
+        print("TOKEN EXPIRED (401) during employment deletion.")
+        exit(1)
+    elif res.status_code not in [200, 204]:
+        print(f"⚠️ Warning: Failed to delete employment {employment_id} (HTTP {res.status_code}): {res.text}")
+
+
+def update_employments(session, active_bearer, profile_id, employments_list, emp_profile, current_profile):
+    """Strictly syncs Employments so Naukri matches profile_data.json (updates existing, adds new, deletes extras)."""
+    if current_profile is None:
+        print("⚠️ Skipping Employments sync because current profile could not be fetched.")
+        return
+
+    existing_employments = current_profile.get("employments", [])
+    print(f"Found {len(existing_employments)} existing employment(s) on Naukri.")
+
+    used_existing_ids = set()
+    payload_employments = []
+    seen_keys = set()
+
+    for emp in employments_list:
+        org = str(emp.get("organization", "")).strip()
+        desig = str(emp.get("designation", "")).strip()
+        if not org or not desig:
+            continue
+
+        emp_key = (org.lower(), desig.lower())
+        if emp_key in seen_keys:
+            print(f"⏭️ Skipping duplicate employment '{org} - {desig}' in profile_data.json.")
+            continue
+        seen_keys.add(emp_key)
+
+        matched = None
+        for ex in existing_employments:
+            ex_id = ex.get("employmentId") or ex.get("id")
+            ex_org = (ex.get("organization") or "").strip().lower()
+            ex_desig = (ex.get("designation") or "").strip().lower()
+            if (ex_org, ex_desig) == emp_key and ex_id and ex_id not in used_existing_ids:
+                matched = ex
+                used_existing_ids.add(ex_id)
+                break
+
+        raw_skills = emp.get("keySkills", "")
+        skills_str = ",".join(s.strip() for s in raw_skills if s.strip()) if isinstance(raw_skills, list) else str(raw_skills).strip()
+
+        entry = {
+            "employmentType": str(emp.get("employmentType", "current")).strip(),
+            "jobDescription": str(emp.get("jobDescription", "")).strip(),
+            "organization": org,
+            "startDate": str(emp.get("startDate", "")).strip(),
+            "endDate": str(emp.get("endDate", "")).strip(),
+            "experienceType": str(emp.get("experienceType", "F")).strip(),
+            "keySkills": skills_str,
+            "designation": desig,
+        }
+
+        org_id = emp.get("organizationId") or (matched.get("organizationId") if matched else None)
+        if org_id:
+            entry["organizationId"] = str(org_id)
+
+        desig_id = emp.get("designationId") or (matched.get("designationId") if matched else None)
+        if desig_id:
+            entry["designationId"] = str(desig_id)
+
+        emp_id = emp.get("employmentId") or (matched.get("employmentId") or matched.get("id") if matched else None)
+        if emp_id:
+            entry["employmentId"] = str(emp_id)
+
+        payload_employments.append(entry)
+
+    # 1. Delete any existing employments on Naukri that are not in profile_data.json
+    for ex in existing_employments:
+        ex_id = ex.get("employmentId") or ex.get("id")
+        if ex_id and ex_id not in used_existing_ids:
+            time.sleep(random.randint(2, 5))
+            delete_employment(session, active_bearer, profile_id, ex_id, ex.get("organization", ""))
+
+    # 2. Push employments (and optional noticePeriod/CTC/experience metadata)
+    if not payload_employments:
+        print("✅ Employments section cleared to match profile_data.json.")
+        return
+
+    body = {
+        "employments": payload_employments,
+        "profileId": profile_id,
+    }
+
+    if isinstance(emp_profile, dict) and emp_profile:
+        fixed_ctc = str(emp_profile.get("fixedCtc", "")).strip()
+        variable_ctc = str(emp_profile.get("variableCtc", "")).strip()
+        abs_ctc = str(emp_profile.get("absoluteCtc", fixed_ctc)).strip()
+
+        profile_meta = {}
+        if "noticePeriodId" in emp_profile:
+            profile_meta["noticePeriod"] = {"id": int(emp_profile["noticePeriodId"])}
+        if emp_profile.get("currency"):
+            profile_meta["currency"] = str(emp_profile["currency"]).strip()
+        if abs_ctc:
+            profile_meta["absoluteCtc"] = abs_ctc
+        if "experienceYears" in emp_profile or "experienceMonths" in emp_profile:
+            profile_meta["experience"] = {
+                "year": int(emp_profile.get("experienceYears", 0)),
+                "month": int(emp_profile.get("experienceMonths", 0)),
+            }
+        if profile_meta:
+            body["profile"] = profile_meta
+
+        if fixed_ctc:
+            body["profileAdditional"] = {
+                "fixedCtc": fixed_ctc,
+                "variableCtc": variable_ctc,
+                "stocks": emp_profile.get("stocks", []),
+                "salaryDDId": int(emp_profile.get("salaryDDId", 1)),
+                "profileId": profile_id,
+            }
+
+    print(f"Syncing {len(payload_employments)} employment(s) to Naukri...")
+    res = session.post(
+        "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
+        headers=get_fullprofile_headers(active_bearer, "PUT"),
+        json=body,
+        timeout=30,
+    )
+
+    print(f"employments Status: {res.status_code} | Response: {res.text}")
+    if res.status_code in [200, 204]:
+        print("✅ Successfully synced Employments.")
+    elif res.status_code == 401:
+        print("TOKEN EXPIRED (401) during employments update.")
+        exit(1)
+    else:
+        print(f"Failed to sync Employments (HTTP {res.status_code}).")
         exit(1)
 
 
@@ -408,18 +546,30 @@ def sync_profile_data(session, active_bearer, profile_id):
         time.sleep(random.randint(3, 7))
         update_fullprofile_field(session, active_bearer, profile_id, "summary", summary)
 
-    # Fetch live profile once for IT Skills & Projects comparison
+    # Fetch live profile once for IT Skills, Projects, and Employments comparison
     current_profile = fetch_self_profile(session, active_bearer)
 
-    # 4. IT Skills (full override: updates existing, adds new, deletes extras)
+    # 4. IT Skills (full override)
     if "itskills" in data and isinstance(data["itskills"], list):
         time.sleep(random.randint(3, 7))
         update_itskills(session, active_bearer, profile_id, data["itskills"], current_profile)
 
-    # 5. Projects (full override: updates existing, adds new, deletes extras)
+    # 5. Projects (full override)
     if "projects" in data and isinstance(data["projects"], list):
         time.sleep(random.randint(3, 7))
         update_projects(session, active_bearer, profile_id, data["projects"], current_profile)
+
+    # 6. Employments (full override)
+    if "employments" in data and isinstance(data["employments"], list):
+        time.sleep(random.randint(3, 7))
+        update_employments(
+            session,
+            active_bearer,
+            profile_id,
+            data["employments"],
+            data.get("employmentProfile"),
+            current_profile,
+        )
 
 
 def main():
