@@ -130,6 +130,12 @@ def sync_profile_data(session, active_bearer, profile_id):
         time.sleep(random.randint(3, 7))
         update_fullprofile_field(session, active_bearer, profile_id, "keySkills", skills)
 
+    # 3. Profile Summary
+    summary = data.get("summary", "").strip()
+    if summary:
+        time.sleep(random.randint(3, 7))
+        update_fullprofile_field(session, active_bearer, profile_id, "summary", summary)
+
 
 def main():
     if not all([PROFILE_ID, BEARER_TOKEN, COOKIE_STRING]):
