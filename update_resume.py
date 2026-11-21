@@ -221,7 +221,119 @@ def update_itskills(session, active_bearer, profile_id, itskills_list):
     else:
         print(f"Failed to add IT Skills (HTTP {res.status_code}).")
         exit(1)
+def fetch_existing_projects(session, active_bearer):
+    """Fetches existing projects from Naukri mapped by lowercase title. Returns None on failure."""
+    headers = get_fullprofile_headers(active_bearer)
+    headers.pop("x-http-method-override", None)
+    try:
+        res = session.get(
+            "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v2/users/self?expand_level=4",
+            headers=headers,
+            timeout=20,
+        )
+        if res.status_code != 200:
+            print(f"⚠️ Could not fetch existing projects (HTTP {res.status_code}). Skipping to avoid duplicates.")
+            return None
 
+        existing_map = {}
+        for item in res.json().get("projects", []):
+            title = (item.get("projectTitle") or "").strip().lower()
+            if title:
+                existing_map[title] = item
+
+        print(f"Found {len(existing_map)} existing project(s) on Naukri.")
+        return existing_map
+    except Exception as e:
+        print(f"⚠️ Error fetching existing projects ({e}). Skipping to avoid duplicates.")
+        return None
+
+
+def update_projects(session, active_bearer, profile_id, projects_list):
+    """Overrides/updates projects from profile_data.json without creating duplicates."""
+    if not projects_list:
+        return
+
+    existing_map = fetch_existing_projects(session, active_bearer)
+    if existing_map is None:
+        return  # Abort safely so we never create duplicates
+
+    payload_projects = []
+    seen_titles = set()
+
+    for proj in projects_list:
+        title = str(proj.get("projectTitle", "")).strip()
+        if not title:
+            continue
+
+        title_lower = title.lower()
+        if title_lower in seen_titles:
+            print(f"⏭️ Skipping duplicate project '{title}' in profile_data.json.")
+            continue
+        seen_titles.add(title_lower)
+
+        existing = existing_map.get(title_lower, {})
+
+        # Support teamSize as either an integer (e.g. 1) or a dict ({"id": 1, "value": 1})
+        raw_team = proj.get("teamSize", 1)
+        team_size = raw_team if isinstance(raw_team, dict) else {"id": int(raw_team), "value": int(raw_team)}
+
+        # Support skills as either a comma-separated string or a list
+        raw_skills = proj.get("skills", "")
+        skills_str = ", ".join(s.strip() for s in raw_skills if s.strip()) if isinstance(raw_skills, list) else str(raw_skills).strip()
+
+        entry = {
+            "clientName": str(proj.get("clientName", "Personal Project")).strip(),
+            "startDate": str(proj.get("startDate", "")).strip(),
+            "employmentType": str(proj.get("employmentType", "Full Time")).strip(),
+            "isOnSiteProject": bool(proj.get("isOnSiteProject", False)),
+            "projectDetails": str(proj.get("projectDetails", "")).strip(),
+            "projectLocation": proj.get("projectLocation", None),
+            "projectTitle": title,
+            "skills": skills_str,
+            "teamSize": team_size,
+            "designation": proj.get("designation", {"id": 10, "value": "Programmer"}),
+            "role": str(proj.get("role", "")).strip(),
+            "eduExpFlag": proj.get("eduExpFlag", 0),
+            "eduExpId": str(proj.get("eduExpId", "0")),
+        }
+
+        if proj.get("endDate"):
+            entry["endDate"] = str(proj["endDate"]).strip()
+
+        # Reuse existing IDs so Naukri overrides the project in place instead of duplicating it
+        project_id = proj.get("projectId") or existing.get("projectId")
+        if project_id:
+            entry["projectId"] = str(project_id)
+
+        client_id = proj.get("projectClientId") or existing.get("projectClientId")
+        if client_id:
+            entry["projectClientId"] = str(client_id)
+
+        payload_projects.append(entry)
+
+    if not payload_projects:
+        return
+
+    print(f"Syncing {len(payload_projects)} project(s) to Naukri...")
+    res = session.post(
+        "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
+        headers=get_fullprofile_headers(active_bearer),
+        json={
+            "profileId": profile_id,
+            "projects": payload_projects,
+        },
+        timeout=30,
+    )
+
+    print(f"projects Status: {res.status_code} | Response: {res.text}")
+    if res.status_code in [200, 204]:
+        print("✅ Successfully synced Projects.")
+    elif res.status_code == 401:
+        print("TOKEN EXPIRED (401) during projects update.")
+        exit(1)
+    else:
+        print(f"Failed to sync Projects (HTTP {res.status_code}).")
+        exit(1)
 
 def sync_profile_data(session, active_bearer, profile_id):
     """Reads profile_data.json and syncs supported sections to Naukri."""
@@ -378,6 +490,12 @@ def main():
 
     # Step 3: Update Resume Headline, Key Skills, Summary, and IT Skills from profile_data.json
     sync_profile_data(session, active_bearer, PROFILE_ID)
+
+    # 5. Projects (override in place & deduplicated)
+    projects = data.get("projects", [])
+    if isinstance(projects, list) and projects:
+        time.sleep(random.randint(3, 7))
+        update_projects(session, active_bearer, profile_id, projects)
 
 
 if __name__ == "__main__":
