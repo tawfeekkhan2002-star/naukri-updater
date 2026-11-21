@@ -66,5 +66,27 @@
     "variableCtc": "",
     "experienceYears": 3,
     "experienceMonths": 2
+  },
+  "careerProfile": {
+    "entityIndustryTypeId": { "id": 109 },
+    "entityDepartment": { "id": 5, "value": "Engineering - Software & QA" },
+    "entityRoleCategory": { "id": 1028, "value": "Software Development" },
+    "entityRole": { "id": 265, "value": "Full Stack Developer" },
+    "desiredJobType": ["", "permanent"],
+    "desiredEmploymentType": ["Full Time"],
+    "newLocationPrefId": [
+      { "id": "97", "value": "Bangalore/Bengaluru" },
+      { "id": "139", "value": " Pune" },
+      { "id": "9513", "value": " Remote" }
+    ],
+    "desiredRoleTypeId": [
+      { "id": "126329", "value": "Java Back End Developer" },
+      { "id": "106422", "value": " Backend Java Developer" },
+      { "id": "16881", "value": " Fullstack Software Developer" }
+    ],
+    "shiftPrefTime": { "id": "F", "value": "Flexible" },
+    "expectedCtcCurrency": "INR",
+    "absoluteExpectedCtc": "1250000",
+    "joinDate": ""
   }
 }
