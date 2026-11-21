@@ -69,10 +69,9 @@ def refresh_access_token(session, fallback_bearer):
     return fallback_bearer
 
 
-def update_fullprofile_field(session, active_bearer, profile_id, field_name, field_value):
-    """Updates a single field (resumeHeadline, keySkills, or summary) on Naukri."""
-    print(f"Updating {field_name} from profile_data.json...")
-    headers = {
+def get_fullprofile_headers(active_bearer):
+    """Common headers for Naukri's fullprofiles and self endpoints."""
+    return {
         "accept": "application/json",
         "accept-language": "en-US,en;q=0.9",
         "appid": "105",
@@ -80,7 +79,7 @@ def update_fullprofile_field(session, active_bearer, profile_id, field_name, fie
         "clientid": "d3skt0p",
         "content-type": "application/json",
         "origin": "https://www.naukri.com",
-        "referer": "https://www.naukri.com/mnjuser/profile?action=modalOpen",
+        "referer": "https://www.naukri.com/mnjuser/profile?id=&altresid=&action=modalOpen",
         "sec-fetch-dest": "empty",
         "sec-fetch-mode": "cors",
         "sec-fetch-site": "same-origin",
@@ -90,9 +89,13 @@ def update_fullprofile_field(session, active_bearer, profile_id, field_name, fie
         "x-requested-with": "XMLHttpRequest",
     }
 
+
+def update_fullprofile_field(session, active_bearer, profile_id, field_name, field_value):
+    """Updates a single field (resumeHeadline, keySkills, or summary) on Naukri."""
+    print(f"Updating {field_name} from profile_data.json...")
     res = session.post(
         "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
-        headers=headers,
+        headers=get_fullprofile_headers(active_bearer),
         json={
             "profile": {
                 field_name: field_value
@@ -110,6 +113,89 @@ def update_fullprofile_field(session, active_bearer, profile_id, field_name, fie
         exit(1)
     else:
         print(f"Failed to update {field_name} (HTTP {res.status_code}).")
+        exit(1)
+
+
+def fetch_existing_itskills(session, active_bearer):
+    """Fetches current IT skills from Naukri to avoid creating duplicates."""
+    headers = get_fullprofile_headers(active_bearer)
+    headers.pop("x-http-method-override", None)
+    try:
+        res = session.get(
+            "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v2/users/self?expand_level=4",
+            headers=headers,
+            timeout=20,
+        )
+        if res.status_code == 200:
+            existing = {}
+            for item in res.json().get("itskills", []):
+                skill_name = (item.get("entitySkill") or item.get("skill") or "").strip().lower()
+                if skill_name:
+                    existing[skill_name] = item
+            return existing
+    except Exception as e:
+        print(f"Warning: could not fetch existing IT skills ({e})")
+    return {}
+
+
+def update_itskills(session, active_bearer, profile_id, itskills_list):
+    """Syncs the IT Skills array from profile_data.json to Naukri."""
+    if not itskills_list:
+        return
+
+    print(f"Syncing {len(itskills_list)} IT skill(s) from profile_data.json...")
+    existing_map = fetch_existing_itskills(session, active_bearer)
+    payload_skills = []
+
+    for skill in itskills_list:
+        name = str(skill.get("name", "")).strip()
+        if not name:
+            continue
+
+        existing = existing_map.get(name.lower(), {})
+        last_used = str(skill.get("lastUsed", datetime.now().year)).strip()
+
+        entry = {
+            "entitySkill": name,
+            "version": str(skill.get("version", "")).strip(),
+            "lastUsed": {
+                "id": last_used,
+                "value": f" {last_used}  ",
+            },
+            "experienceTime": {
+                "year": str(skill.get("years", "0")).strip(),
+                "month": str(skill.get("months", "0")).strip(),
+            },
+            "sid": existing.get("sid", -1),
+        }
+
+        skill_id = skill.get("entitySkillId") or existing.get("entitySkillId")
+        if skill_id:
+            entry["entitySkillId"] = str(skill_id)
+
+        payload_skills.append(entry)
+
+    if not payload_skills:
+        return
+
+    res = session.post(
+        "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
+        headers=get_fullprofile_headers(active_bearer),
+        json={
+            "itskills": payload_skills,
+            "profileId": profile_id,
+        },
+        timeout=30,
+    )
+
+    print(f"itskills Status: {res.status_code} | Response: {res.text}")
+    if res.status_code in [200, 204]:
+        print("✅ Successfully updated IT Skills.")
+    elif res.status_code == 401:
+        print("TOKEN EXPIRED (401) during itskills update.")
+        exit(1)
+    else:
+        print(f"Failed to update IT Skills (HTTP {res.status_code}).")
         exit(1)
 
 
@@ -146,6 +232,12 @@ def sync_profile_data(session, active_bearer, profile_id):
     if summary:
         time.sleep(random.randint(3, 7))
         update_fullprofile_field(session, active_bearer, profile_id, "summary", summary)
+
+    # 4. IT Skills
+    itskills = data.get("itskills", [])
+    if isinstance(itskills, list) and itskills:
+        time.sleep(random.randint(3, 7))
+        update_itskills(session, active_bearer, profile_id, itskills)
 
 
 def main():
@@ -254,7 +346,7 @@ def main():
         print(f"Failed to link (HTTP {save_res.status_code}).")
         exit(1)
 
-    # Step 3: Update Resume Headline, Key Skills, and Summary from profile_data.json
+    # Step 3: Update Resume Headline, Key Skills, Summary, and IT Skills from profile_data.json
     sync_profile_data(session, active_bearer, PROFILE_ID)
 
 
