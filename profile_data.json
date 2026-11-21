@@ -47,6 +47,18 @@
       "experienceType": "F",
       "keySkills": "Java, Spring Boot, Microservices",
       "jobDescription": "Designed and developed scalable microservices..."
+    },
+    {
+      "employmentType": "current",
+      "organization": "Persistent Systems",
+      "organizationId": "3835862",
+      "designation": "Senior Software Engineer",
+      "designationId": "80",
+      "startDate": "2023-09-01",
+      "endDate": "",
+      "experienceType": "F",
+      "keySkills": "Java, Spring Boot, Microservices",
+      "jobDescription": "Designed and developed scalable microservices..."
     }
   ],
   "employmentProfile": {
