@@ -1,4 +1,5 @@
 import os
+import json
 import time
 import random
 import string
@@ -15,7 +16,7 @@ USER_AGENT = (
     "Chrome/157.0.0.0 Safari/537.36"
 )
 
-# Akamai cookies tied to your home/Colab IP that trigger 403 on GitHub Actions
+# Akamai cookies tied to your home IP that trigger 403 on GitHub Actions
 AKAMAI_COOKIES = {"ak_bmsc", "bm_sv", "bm_sz", "_abck"}
 
 
@@ -32,6 +33,85 @@ def load_clean_cookies(session, cookie_string):
             name, value = item.strip().split("=", 1)
             if name not in AKAMAI_COOKIES:
                 session.cookies.set(name, value, domain=".naukri.com")
+
+
+def refresh_access_token(session, fallback_bearer):
+    """Attempts to silently refresh the 1-hour nauk_at token using saved cookies."""
+    print("Checking/refreshing session token...")
+    try:
+        res = session.get(
+            "https://www.naukri.com/mnjuser/profile",
+            headers={
+                "user-agent": USER_AGENT,
+                "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "accept-language": "en-US,en;q=0.9",
+            },
+            timeout=20,
+        )
+        print(f"Profile Session Status: {res.status_code}")
+    except Exception as e:
+        print(f"Session check warning: {e}")
+
+    fresh_token = session.cookies.get("nauk_at")
+    if fresh_token:
+        return f"Bearer {fresh_token}"
+    return fallback_bearer
+
+
+def update_resume_headline(session, active_bearer, profile_id):
+    """Reads resumeHeadline from profile_data.json and updates it on Naukri."""
+    if not os.path.exists("profile_data.json"):
+        print("profile_data.json not found. Skipping headline update.")
+        return
+
+    with open("profile_data.json", "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    headline = data.get("resumeHeadline", "").strip()
+    if not headline:
+        print("No 'resumeHeadline' found in profile_data.json. Skipping.")
+        return
+
+    print("Updating Resume Headline from profile_data.json...")
+    headline_headers = {
+        "accept": "application/json",
+        "accept-language": "en-US,en;q=0.9",
+        "appid": "105",
+        "authorization": active_bearer,
+        "clientid": "d3skt0p",
+        "content-type": "application/json",
+        "origin": "https://www.naukri.com",
+        "referer": "https://www.naukri.com/mnjuser/profile?action=modalOpen",
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-origin",
+        "systemid": "Naukri",
+        "user-agent": USER_AGENT,
+        "x-http-method-override": "PUT",
+        "x-requested-with": "XMLHttpRequest",
+    }
+
+    res = session.post(
+        "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
+        headers=headline_headers,
+        json={
+            "profile": {
+                "resumeHeadline": headline
+            },
+            "profileId": profile_id,
+        },
+        timeout=30,
+    )
+
+    print(f"Headline Status: {res.status_code} | Response: {res.text}")
+    if res.status_code in [200, 204]:
+        print("✅ Successfully updated Resume Headline.")
+    elif res.status_code == 401:
+        print("TOKEN EXPIRED (401) during headline update.")
+        exit(1)
+    else:
+        print(f"Failed to update headline (HTTP {res.status_code}).")
+        exit(1)
 
 
 def main():
@@ -53,6 +133,9 @@ def main():
 
     # Inject your Naukri auth cookies (without the old Akamai cookies)
     load_clean_cookies(session, COOKIE_STRING)
+
+    # Refresh 1-hour Bearer token if Naukri issues a new nauk_at cookie
+    active_bearer = refresh_access_token(session, BEARER_TOKEN)
 
     today = datetime.now().strftime("%d-%m-%Y")
     upload_filename = f"Tawfeek_Java_Full_Stack_{today}.pdf"
@@ -101,7 +184,7 @@ def main():
         "accept": "application/json",
         "accept-language": "en-US,en;q=0.9",
         "appid": "105",
-        "authorization": BEARER_TOKEN,
+        "authorization": active_bearer,
         "content-type": "application/json",
         "origin": "https://www.naukri.com",
         "referer": "https://www.naukri.com/mnjuser/profile",
@@ -129,13 +212,17 @@ def main():
 
     print(f"Link Status: {save_res.status_code} | Response: {save_res.text}")
     if save_res.status_code in [200, 204]:
-        print("✅ Successfully updated Naukri profile.")
+        print("✅ Successfully updated Naukri resume.")
     elif save_res.status_code == 401:
         print("TOKEN EXPIRED (401). Refresh NAUKRI_BEARER and NAUKRI_COOKIE.")
         exit(1)
     else:
         print(f"Failed to link (HTTP {save_res.status_code}).")
         exit(1)
+
+    # Step 3: Update Resume Headline from profile_data.json
+    time.sleep(random.randint(3, 8))
+    update_resume_headline(session, active_bearer, PROFILE_ID)
 
 
 if __name__ == "__main__":
