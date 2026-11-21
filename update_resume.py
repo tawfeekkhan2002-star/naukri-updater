@@ -117,7 +117,7 @@ def update_fullprofile_field(session, active_bearer, profile_id, field_name, fie
 
 
 def fetch_existing_itskills(session, active_bearer):
-    """Fetches current IT skills from Naukri to avoid creating duplicates."""
+    """Fetches existing IT skill names (lowercase) from Naukri. Returns None on failure."""
     headers = get_fullprofile_headers(active_bearer)
     headers.pop("x-http-method-override", None)
     try:
@@ -126,35 +126,58 @@ def fetch_existing_itskills(session, active_bearer):
             headers=headers,
             timeout=20,
         )
-        if res.status_code == 200:
-            existing = {}
-            for item in res.json().get("itskills", []):
-                skill_name = (item.get("entitySkill") or item.get("skill") or "").strip().lower()
-                if skill_name:
-                    existing[skill_name] = item
-            return existing
+        if res.status_code != 200:
+            print(f"⚠️ Could not fetch existing IT skills (HTTP {res.status_code}). Skipping to avoid duplicates.")
+            return None
+
+        existing_names = set()
+        for item in res.json().get("itskills", []):
+            skill_name = (
+                item.get("entitySkill")
+                or item.get("skill")
+                or item.get("name")
+                or ""
+            ).strip().lower()
+            if skill_name:
+                existing_names.add(skill_name)
+
+        print(f"Found {len(existing_names)} existing IT skill(s) on Naukri.")
+        return existing_names
     except Exception as e:
-        print(f"Warning: could not fetch existing IT skills ({e})")
-    return {}
+        print(f"⚠️ Error fetching existing IT skills ({e}). Skipping to avoid duplicates.")
+        return None
 
 
 def update_itskills(session, active_bearer, profile_id, itskills_list):
-    """Syncs the IT Skills array from profile_data.json to Naukri."""
+    """Adds IT skills from profile_data.json ONLY if not already on Naukri and deduplicated within the file."""
     if not itskills_list:
         return
 
-    print(f"Syncing {len(itskills_list)} IT skill(s) from profile_data.json...")
-    existing_map = fetch_existing_itskills(session, active_bearer)
-    payload_skills = []
+    existing_names = fetch_existing_itskills(session, active_bearer)
+    if existing_names is None:
+        return  # Abort safely so we never create duplicates
+
+    new_skills_payload = []
+    seen_in_file = set()
 
     for skill in itskills_list:
         name = str(skill.get("name", "")).strip()
         if not name:
             continue
 
-        existing = existing_map.get(name.lower(), {})
-        last_used = str(skill.get("lastUsed", datetime.now().year)).strip()
+        name_lower = name.lower()
 
+        if name_lower in existing_names:
+            print(f"⏭️ Skipping IT skill '{name}' (already exists on Naukri).")
+            continue
+
+        if name_lower in seen_in_file:
+            print(f"⏭️ Skipping IT skill '{name}' (duplicate in profile_data.json).")
+            continue
+
+        seen_in_file.add(name_lower)
+
+        last_used = str(skill.get("lastUsed", datetime.now().year)).strip()
         entry = {
             "entitySkill": name,
             "version": str(skill.get("version", "")).strip(),
@@ -166,23 +189,24 @@ def update_itskills(session, active_bearer, profile_id, itskills_list):
                 "year": str(skill.get("years", "0")).strip(),
                 "month": str(skill.get("months", "0")).strip(),
             },
-            "sid": existing.get("sid", -1),
+            "sid": -1,
         }
 
-        skill_id = skill.get("entitySkillId") or existing.get("entitySkillId")
-        if skill_id:
-            entry["entitySkillId"] = str(skill_id)
+        if skill.get("entitySkillId"):
+            entry["entitySkillId"] = str(skill["entitySkillId"])
 
-        payload_skills.append(entry)
+        new_skills_payload.append(entry)
 
-    if not payload_skills:
+    if not new_skills_payload:
+        print("✅ All IT skills from profile_data.json already exist. Nothing to add.")
         return
 
+    print(f"Adding {len(new_skills_payload)} new IT skill(s) to Naukri...")
     res = session.post(
         "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
         headers=get_fullprofile_headers(active_bearer),
         json={
-            "itskills": payload_skills,
+            "itskills": new_skills_payload,
             "profileId": profile_id,
         },
         timeout=30,
@@ -190,12 +214,12 @@ def update_itskills(session, active_bearer, profile_id, itskills_list):
 
     print(f"itskills Status: {res.status_code} | Response: {res.text}")
     if res.status_code in [200, 204]:
-        print("✅ Successfully updated IT Skills.")
+        print("✅ Successfully added new IT Skills.")
     elif res.status_code == 401:
         print("TOKEN EXPIRED (401) during itskills update.")
         exit(1)
     else:
-        print(f"Failed to update IT Skills (HTTP {res.status_code}).")
+        print(f"Failed to add IT Skills (HTTP {res.status_code}).")
         exit(1)
 
 
@@ -214,18 +238,24 @@ def sync_profile_data(session, active_bearer, profile_id):
         time.sleep(random.randint(3, 7))
         update_fullprofile_field(session, active_bearer, profile_id, "resumeHeadline", headline)
 
-    # 2. Key Skills (accepts either a comma-separated string or a JSON list)
+    # 2. Key Skills (deduplicated case-insensitively, accepts string or JSON list)
     raw_skills = data.get("keySkills")
-    if isinstance(raw_skills, list):
-        skills = ",".join(s.strip() for s in raw_skills if s.strip())
-    elif isinstance(raw_skills, str):
-        skills = ",".join(s.strip() for s in raw_skills.split(",") if s.strip())
-    else:
-        skills = ""
+    items = (
+        raw_skills
+        if isinstance(raw_skills, list)
+        else raw_skills.split(",") if isinstance(raw_skills, str) else []
+    )
+    seen_keys = set()
+    unique_skills = []
+    for s in items:
+        clean = str(s).strip()
+        if clean and clean.lower() not in seen_keys:
+            seen_keys.add(clean.lower())
+            unique_skills.append(clean)
 
-    if skills:
+    if unique_skills:
         time.sleep(random.randint(3, 7))
-        update_fullprofile_field(session, active_bearer, profile_id, "keySkills", skills)
+        update_fullprofile_field(session, active_bearer, profile_id, "keySkills", ",".join(unique_skills))
 
     # 3. Profile Summary
     summary = data.get("summary", "").strip()
@@ -233,7 +263,7 @@ def sync_profile_data(session, active_bearer, profile_id):
         time.sleep(random.randint(3, 7))
         update_fullprofile_field(session, active_bearer, profile_id, "summary", summary)
 
-    # 4. IT Skills
+    # 4. IT Skills (add-only & deduplicated)
     itskills = data.get("itskills", [])
     if isinstance(itskills, list) and itskills:
         time.sleep(random.randint(3, 7))
