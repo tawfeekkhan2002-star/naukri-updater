@@ -15,11 +15,23 @@ USER_AGENT = (
     "Chrome/157.0.0.0 Safari/537.36"
 )
 
+# Akamai cookies tied to your home/Colab IP that trigger 403 on GitHub Actions
+AKAMAI_COOKIES = {"ak_bmsc", "bm_sv", "bm_sz", "_abck"}
+
 
 def generate_file_key():
     """Generates a 14-character Naukri fileKey starting with 'U'."""
     chars = string.ascii_letters + string.digits
     return "U" + "".join(random.choices(chars, k=13))
+
+
+def load_clean_cookies(session, cookie_string):
+    """Loads Naukri cookies into the session while stripping IP-bound Akamai cookies."""
+    for item in cookie_string.split(";"):
+        if "=" in item:
+            name, value = item.strip().split("=", 1)
+            if name not in AKAMAI_COOKIES:
+                session.cookies.set(name, value, domain=".naukri.com")
 
 
 def main():
@@ -28,9 +40,19 @@ def main():
         exit(1)
 
     print("Starting Naukri Resume Update...")
-    delay = random.randint(15, 60)
+    delay = random.randint(15, 45)
     print(f"Waiting {delay}s before request...")
     time.sleep(delay)
+
+    session = requests.Session(impersonate="chrome")
+
+    # Warm up session so Akamai issues fresh cookies for this runner's IP
+    print("Warming up session with Naukri...")
+    warm_res = session.get("https://www.naukri.com/", timeout=20)
+    print(f"Warmup Status: {warm_res.status_code}")
+
+    # Inject your Naukri auth cookies (without the old Akamai cookies)
+    load_clean_cookies(session, COOKIE_STRING)
 
     today = datetime.now().strftime("%d-%m-%Y")
     upload_filename = f"Tawfeek_Java_Full_Stack_{today}.pdf"
@@ -61,11 +83,10 @@ def main():
     mp.addpart(name="uploadCallback", data="true")
     mp.addpart(name="fileKey", data=file_key)
 
-    upload_res = requests.post(
+    upload_res = session.post(
         "https://filevalidation.naukri.com/file",
         headers=upload_headers,
         multipart=mp,
-        impersonate="chrome",
         timeout=30,
     )
 
@@ -82,7 +103,6 @@ def main():
         "appid": "105",
         "authorization": BEARER_TOKEN,
         "content-type": "application/json",
-        "cookie": COOKIE_STRING,
         "origin": "https://www.naukri.com",
         "referer": "https://www.naukri.com/mnjuser/profile",
         "sec-fetch-dest": "empty",
@@ -94,7 +114,7 @@ def main():
         "x-requested-with": "XMLHttpRequest",
     }
 
-    save_res = requests.post(
+    save_res = session.post(
         f"https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0/users/self/profiles/{PROFILE_ID}/advResume",
         headers=save_headers,
         json={
@@ -104,7 +124,6 @@ def main():
                 "textCvContent": None,
             }
         },
-        impersonate="chrome",
         timeout=30,
     )
 
