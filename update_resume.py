@@ -379,7 +379,7 @@ def delete_employment(session, active_bearer, profile_id, employment_id, org="")
 
 
 def update_employments(session, active_bearer, profile_id, employments_list, emp_profile, current_profile):
-    """Strictly syncs Employments so Naukri matches profile_data.json (updates existing, adds new, deletes extras)."""
+    """Strictly syncs Employments so Naukri matches profile_data.json (one PUT per role)."""
     if current_profile is None:
         print("⚠️ Skipping Employments sync because current profile could not be fetched.")
         return
@@ -394,10 +394,11 @@ def update_employments(session, active_bearer, profile_id, employments_list, emp
     for emp in employments_list:
         org = str(emp.get("organization", "")).strip()
         desig = str(emp.get("designation", "")).strip()
+        start_date = str(emp.get("startDate", "")).strip()
         if not org or not desig:
             continue
 
-        emp_key = (org.lower(), desig.lower())
+        emp_key = (org.lower(), desig.lower(), start_date)
         if emp_key in seen_keys:
             print(f"⏭️ Skipping duplicate employment '{org} - {desig}' in profile_data.json.")
             continue
@@ -408,19 +409,21 @@ def update_employments(session, active_bearer, profile_id, employments_list, emp
             ex_id = ex.get("employmentId") or ex.get("id")
             ex_org = (ex.get("organization") or "").strip().lower()
             ex_desig = (ex.get("designation") or "").strip().lower()
-            if (ex_org, ex_desig) == emp_key and ex_id and ex_id not in used_existing_ids:
-                matched = ex
-                used_existing_ids.add(ex_id)
-                break
+            ex_start = str(ex.get("startDate") or "").strip()
+            if (ex_org, ex_desig) == (org.lower(), desig.lower()) and ex_id and ex_id not in used_existing_ids:
+                if not start_date or not ex_start or ex_start == start_date:
+                    matched = ex
+                    used_existing_ids.add(ex_id)
+                    break
 
         raw_skills = emp.get("keySkills", "")
         skills_str = ",".join(s.strip() for s in raw_skills if s.strip()) if isinstance(raw_skills, list) else str(raw_skills).strip()
 
         entry = {
-            "employmentType": str(emp.get("employmentType", "current")).strip(),
+            "employmentType": str(emp.get("employmentType", "previous")).strip(),
             "jobDescription": str(emp.get("jobDescription", "")).strip(),
             "organization": org,
-            "startDate": str(emp.get("startDate", "")).strip(),
+            "startDate": start_date,
             "endDate": str(emp.get("endDate", "")).strip(),
             "experienceType": str(emp.get("experienceType", "F")).strip(),
             "keySkills": skills_str,
@@ -448,62 +451,67 @@ def update_employments(session, active_bearer, profile_id, employments_list, emp
             time.sleep(random.randint(2, 5))
             delete_employment(session, active_bearer, profile_id, ex_id, ex.get("organization", ""))
 
-    # 2. Push employments (and optional noticePeriod/CTC/experience metadata)
     if not payload_employments:
         print("✅ Employments section cleared to match profile_data.json.")
         return
 
-    body = {
-        "employments": payload_employments,
-        "profileId": profile_id,
-    }
+    # 2. Push each employment individually (Naukri handles 1 employment per PUT reliably)
+    for idx, entry in enumerate(payload_employments, start=1):
+        body = {
+            "employments": [entry],
+            "profileId": profile_id,
+        }
 
-    if isinstance(emp_profile, dict) and emp_profile:
-        fixed_ctc = str(emp_profile.get("fixedCtc", "")).strip()
-        variable_ctc = str(emp_profile.get("variableCtc", "")).strip()
-        abs_ctc = str(emp_profile.get("absoluteCtc", fixed_ctc)).strip()
+        # Attach CTC / notice period / total experience only on the current employment
+        if entry["employmentType"].lower() == "current" and isinstance(emp_profile, dict) and emp_profile:
+            fixed_ctc = str(emp_profile.get("fixedCtc", "")).strip()
+            variable_ctc = str(emp_profile.get("variableCtc", "")).strip()
+            abs_ctc = str(emp_profile.get("absoluteCtc", fixed_ctc)).strip()
 
-        profile_meta = {}
-        if "noticePeriodId" in emp_profile:
-            profile_meta["noticePeriod"] = {"id": int(emp_profile["noticePeriodId"])}
-        if emp_profile.get("currency"):
-            profile_meta["currency"] = str(emp_profile["currency"]).strip()
-        if abs_ctc:
-            profile_meta["absoluteCtc"] = abs_ctc
-        if "experienceYears" in emp_profile or "experienceMonths" in emp_profile:
-            profile_meta["experience"] = {
-                "year": int(emp_profile.get("experienceYears", 0)),
-                "month": int(emp_profile.get("experienceMonths", 0)),
-            }
-        if profile_meta:
-            body["profile"] = profile_meta
+            profile_meta = {}
+            if "noticePeriodId" in emp_profile:
+                profile_meta["noticePeriod"] = {"id": int(emp_profile["noticePeriodId"])}
+            if emp_profile.get("currency"):
+                profile_meta["currency"] = str(emp_profile["currency"]).strip()
+            if abs_ctc:
+                profile_meta["absoluteCtc"] = abs_ctc
+            if "experienceYears" in emp_profile or "experienceMonths" in emp_profile:
+                profile_meta["experience"] = {
+                    "year": int(emp_profile.get("experienceYears", 0)),
+                    "month": int(emp_profile.get("experienceMonths", 0)),
+                }
+            if profile_meta:
+                body["profile"] = profile_meta
 
-        if fixed_ctc:
-            body["profileAdditional"] = {
-                "fixedCtc": fixed_ctc,
-                "variableCtc": variable_ctc,
-                "stocks": emp_profile.get("stocks", []),
-                "salaryDDId": int(emp_profile.get("salaryDDId", 1)),
-                "profileId": profile_id,
-            }
+            if fixed_ctc:
+                body["profileAdditional"] = {
+                    "fixedCtc": fixed_ctc,
+                    "variableCtc": variable_ctc,
+                    "stocks": emp_profile.get("stocks", []),
+                    "salaryDDId": int(emp_profile.get("salaryDDId", 1)),
+                    "profileId": profile_id,
+                }
 
-    print(f"Syncing {len(payload_employments)} employment(s) to Naukri...")
-    res = session.post(
-        "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
-        headers=get_fullprofile_headers(active_bearer, "PUT"),
-        json=body,
-        timeout=30,
-    )
+        print(f"Syncing employment {idx}/{len(payload_employments)}: {entry['organization']} ({entry['designation']})...")
+        res = session.post(
+            "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
+            headers=get_fullprofile_headers(active_bearer, "PUT"),
+            json=body,
+            timeout=30,
+        )
 
-    print(f"employments Status: {res.status_code} | Response: {res.text}")
-    if res.status_code in [200, 204]:
-        print("✅ Successfully synced Employments.")
-    elif res.status_code == 401:
-        print("TOKEN EXPIRED (401) during employments update.")
-        exit(1)
-    else:
-        print(f"Failed to sync Employments (HTTP {res.status_code}).")
-        exit(1)
+        print(f"employment {idx} Status: {res.status_code} | Response: {res.text}")
+        if res.status_code in [200, 204]:
+            print(f"✅ Successfully synced '{entry['organization']} - {entry['designation']}'.")
+        elif res.status_code == 401:
+            print("TOKEN EXPIRED (401) during employments update.")
+            exit(1)
+        else:
+            print(f"Failed to sync employment {idx} (HTTP {res.status_code}).")
+            exit(1)
+
+        if idx < len(payload_employments):
+            time.sleep(random.randint(2, 5))
 
 
 def sync_profile_data(session, active_bearer, profile_id):
