@@ -16,8 +16,8 @@ USER_AGENT = (
     "Chrome/157.0.0.0 Safari/537.36"
 )
 
-# Akamai cookies tied to your home IP that trigger 403 on GitHub Actions
-AKAMAI_COOKIES = {"ak_bmsc", "bm_sv", "bm_sz", "_abck"}
+# Strip IP-bound Akamai cookies and the expired 1-hour nauk_at token
+SKIP_COOKIES = {"ak_bmsc", "bm_sv", "bm_sz", "_abck", "nauk_at"}
 
 
 def generate_file_key():
@@ -27,39 +27,50 @@ def generate_file_key():
 
 
 def load_clean_cookies(session, cookie_string):
-    """Loads Naukri cookies into the session while stripping IP-bound Akamai cookies."""
+    """Loads Naukri cookies into the session while stripping Akamai & expired nauk_at cookies."""
     for item in cookie_string.split(";"):
         if "=" in item:
             name, value = item.strip().split("=", 1)
-            if name not in AKAMAI_COOKIES:
+            if name not in SKIP_COOKIES:
                 session.cookies.set(name, value, domain=".naukri.com")
 
 
 def refresh_access_token(session, fallback_bearer):
-    """Attempts to silently refresh the 1-hour nauk_at token using saved cookies."""
-    print("Checking/refreshing session token...")
+    """Calls Naukri's login-status endpoint to mint a fresh 1-hour nauk_at token using nauk_rt."""
+    print("Refreshing 1-hour access token via login-status...")
     try:
         res = session.get(
-            "https://www.naukri.com/mnjuser/profile",
+            "https://www.naukri.com/central-login-services/v0/credentials/login-status",
             headers={
-                "user-agent": USER_AGENT,
-                "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "accept": "application/json",
                 "accept-language": "en-US,en;q=0.9",
+                "appid": "105",
+                "content-type": "application/json",
+                "referer": "https://www.naukri.com/mnjuser/profile?id=&altresid=",
+                "sec-fetch-dest": "empty",
+                "sec-fetch-mode": "cors",
+                "sec-fetch-site": "same-origin",
+                "systemid": "jobseeker",
+                "user-agent": USER_AGENT,
+                "x-requested-with": "XMLHttpRequest",
             },
             timeout=20,
         )
-        print(f"Profile Session Status: {res.status_code}")
+        print(f"Login-Status HTTP: {res.status_code}")
     except Exception as e:
-        print(f"Session check warning: {e}")
+        print(f"Token refresh warning: {e}")
 
     fresh_token = session.cookies.get("nauk_at")
     if fresh_token:
+        print("✅ Fresh nauk_at token minted.")
         return f"Bearer {fresh_token}"
+
+    print("⚠️ No new nauk_at cookie returned; falling back to saved NAUKRI_BEARER.")
     return fallback_bearer
 
 
 def update_fullprofile_field(session, active_bearer, profile_id, field_name, field_value):
-    """Updates a single field (e.g., resumeHeadline or keySkills) on Naukri's fullprofiles endpoint."""
+    """Updates a single field (resumeHeadline, keySkills, or summary) on Naukri."""
     print(f"Updating {field_name} from profile_data.json...")
     headers = {
         "accept": "application/json",
@@ -154,14 +165,14 @@ def main():
     warm_res = session.get("https://www.naukri.com/", timeout=20)
     print(f"Warmup Status: {warm_res.status_code}")
 
-    # Inject your Naukri auth cookies (without the old Akamai cookies)
+    # Inject your Naukri auth cookies (without Akamai or expired nauk_at cookies)
     load_clean_cookies(session, COOKIE_STRING)
 
-    # Refresh 1-hour Bearer token if Naukri issues a new nauk_at cookie
+    # Mint a fresh 1-hour Bearer token using your long-lived nauk_rt cookie
     active_bearer = refresh_access_token(session, BEARER_TOKEN)
 
     today = datetime.now().strftime("%d-%m-%Y")
-    upload_filename = f"Tawfek_Java_Full_Stack_{today}.pdf"
+    upload_filename = f"Tawfeek_Java_Full_Stack_{today}.pdf"
     file_key = generate_file_key()
 
     # Step 1: Upload PDF to validation endpoint
@@ -237,13 +248,13 @@ def main():
     if save_res.status_code in [200, 204]:
         print("✅ Successfully updated Naukri resume.")
     elif save_res.status_code == 401:
-        print("TOKEN EXPIRED (401). Refresh NAUKRI_BEARER and NAUKRI_COOKIE.")
+        print("TOKEN EXPIRED (401). Refresh NAUKRI_COOKIE in GitHub Secrets.")
         exit(1)
     else:
         print(f"Failed to link (HTTP {save_res.status_code}).")
         exit(1)
 
-    # Step 3: Update Resume Headline & Key Skills from profile_data.json
+    # Step 3: Update Resume Headline, Key Skills, and Summary from profile_data.json
     sync_profile_data(session, active_bearer, PROFILE_ID)
 
 
