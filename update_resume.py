@@ -155,7 +155,7 @@ def main():
     active_bearer = refresh_access_token(session, BEARER_TOKEN)
 
     today = datetime.now().strftime("%d-%m-%Y")
-    upload_filename = f"Tawfeek_Java_Full_Stack_{today}.pdf"
+    upload_filename = f"Tawfek_Java_Full_Stack_{today}.pdf"
     file_key = generate_file_key()
 
     # Step 1: Upload PDF to validation endpoint
