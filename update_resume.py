@@ -69,9 +69,9 @@ def refresh_access_token(session, fallback_bearer):
     return fallback_bearer
 
 
-def get_fullprofile_headers(active_bearer):
-    """Common headers for Naukri's fullprofiles and self endpoints."""
-    return {
+def get_fullprofile_headers(active_bearer, method_override="PUT"):
+    """Common headers for Naukri's profile endpoints."""
+    headers = {
         "accept": "application/json",
         "accept-language": "en-US,en;q=0.9",
         "appid": "105",
@@ -85,9 +85,11 @@ def get_fullprofile_headers(active_bearer):
         "sec-fetch-site": "same-origin",
         "systemid": "Naukri",
         "user-agent": USER_AGENT,
-        "x-http-method-override": "PUT",
         "x-requested-with": "XMLHttpRequest",
     }
+    if method_override:
+        headers["x-http-method-override"] = method_override
+    return headers
 
 
 def update_fullprofile_field(session, active_bearer, profile_id, field_name, field_value):
@@ -95,7 +97,7 @@ def update_fullprofile_field(session, active_bearer, profile_id, field_name, fie
     print(f"Updating {field_name} from profile_data.json...")
     res = session.post(
         "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
-        headers=get_fullprofile_headers(active_bearer),
+        headers=get_fullprofile_headers(active_bearer, "PUT"),
         json={
             "profile": {
                 field_name: field_value
@@ -116,48 +118,50 @@ def update_fullprofile_field(session, active_bearer, profile_id, field_name, fie
         exit(1)
 
 
-def fetch_existing_itskills(session, active_bearer):
-    """Fetches existing IT skill names (lowercase) from Naukri. Returns None on failure."""
-    headers = get_fullprofile_headers(active_bearer)
-    headers.pop("x-http-method-override", None)
+def fetch_self_profile(session, active_bearer):
+    """Fetches the full current profile from Naukri. Returns None on failure."""
     try:
         res = session.get(
             "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v2/users/self?expand_level=4",
-            headers=headers,
+            headers=get_fullprofile_headers(active_bearer, method_override=None),
             timeout=20,
         )
         if res.status_code != 200:
-            print(f"⚠️ Could not fetch existing IT skills (HTTP {res.status_code}). Skipping to avoid duplicates.")
+            print(f"⚠️ Could not fetch current profile (HTTP {res.status_code}).")
             return None
-
-        existing_names = set()
-        for item in res.json().get("itskills", []):
-            skill_name = (
-                item.get("entitySkill")
-                or item.get("skill")
-                or item.get("name")
-                or ""
-            ).strip().lower()
-            if skill_name:
-                existing_names.add(skill_name)
-
-        print(f"Found {len(existing_names)} existing IT skill(s) on Naukri.")
-        return existing_names
+        return res.json()
     except Exception as e:
-        print(f"⚠️ Error fetching existing IT skills ({e}). Skipping to avoid duplicates.")
+        print(f"⚠️ Error fetching current profile ({e}).")
         return None
 
 
-def update_itskills(session, active_bearer, profile_id, itskills_list):
-    """Adds IT skills from profile_data.json ONLY if not already on Naukri and deduplicated within the file."""
-    if not itskills_list:
+def delete_itskill(session, active_bearer, profile_id, skill_id, name=""):
+    """Deletes a single IT skill from Naukri by its ID."""
+    print(f"🗑️ Deleting extra/removed IT skill '{name}' (ID: {skill_id})...")
+    res = session.post(
+        f"https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0/users/self/profiles/{profile_id}/itskills/{skill_id}",
+        headers=get_fullprofile_headers(active_bearer, "DELETE"),
+        timeout=30,
+    )
+    print(f"Delete IT Skill Status: {res.status_code}")
+    if res.status_code == 401:
+        print("TOKEN EXPIRED (401) during IT skill deletion.")
+        exit(1)
+    elif res.status_code not in [200, 204]:
+        print(f"⚠️ Warning: Failed to delete IT skill {skill_id} (HTTP {res.status_code}): {res.text}")
+
+
+def update_itskills(session, active_bearer, profile_id, itskills_list, current_profile):
+    """Strictly syncs IT Skills so Naukri matches profile_data.json (updates existing, adds new, deletes extras)."""
+    if current_profile is None:
+        print("⚠️ Skipping IT skills sync because current profile could not be fetched.")
         return
 
-    existing_names = fetch_existing_itskills(session, active_bearer)
-    if existing_names is None:
-        return  # Abort safely so we never create duplicates
+    existing_itskills = current_profile.get("itskills", [])
+    print(f"Found {len(existing_itskills)} existing IT skill(s) on Naukri.")
 
-    new_skills_payload = []
+    used_existing_ids = set()
+    payload_skills = []
     seen_in_file = set()
 
     for skill in itskills_list:
@@ -166,16 +170,25 @@ def update_itskills(session, active_bearer, profile_id, itskills_list):
             continue
 
         name_lower = name.lower()
-
-        if name_lower in existing_names:
-            print(f"⏭️ Skipping IT skill '{name}' (already exists on Naukri).")
-            continue
-
         if name_lower in seen_in_file:
-            print(f"⏭️ Skipping IT skill '{name}' (duplicate in profile_data.json).")
+            print(f"⏭️ Skipping duplicate IT skill '{name}' in profile_data.json.")
             continue
-
         seen_in_file.add(name_lower)
+
+        # Match against an unused existing IT skill on Naukri by name
+        matched = None
+        for ex in existing_itskills:
+            ex_id = ex.get("id") or ex.get("sid")
+            ex_name = (
+                ex.get("entitySkill")
+                or ex.get("skill")
+                or ex.get("name")
+                or ""
+            ).strip().lower()
+            if ex_name == name_lower and ex_id and ex_id not in used_existing_ids:
+                matched = ex
+                used_existing_ids.add(ex_id)
+                break
 
         last_used = str(skill.get("lastUsed", datetime.now().year)).strip()
         entry = {
@@ -189,24 +202,37 @@ def update_itskills(session, active_bearer, profile_id, itskills_list):
                 "year": str(skill.get("years", "0")).strip(),
                 "month": str(skill.get("months", "0")).strip(),
             },
-            "sid": -1,
+            "sid": matched.get("sid", -1) if matched else -1,
         }
 
-        if skill.get("entitySkillId"):
-            entry["entitySkillId"] = str(skill["entitySkillId"])
+        if matched and matched.get("id"):
+            entry["id"] = matched["id"]
 
-        new_skills_payload.append(entry)
+        skill_entity_id = skill.get("entitySkillId") or (matched.get("entitySkillId") if matched else None)
+        if skill_entity_id:
+            entry["entitySkillId"] = str(skill_entity_id)
 
-    if not new_skills_payload:
-        print("✅ All IT skills from profile_data.json already exist. Nothing to add.")
+        payload_skills.append(entry)
+
+    # 1. Delete any existing IT skills on Naukri that are not in profile_data.json (including old duplicates)
+    for ex in existing_itskills:
+        ex_id = ex.get("id") or ex.get("sid")
+        ex_name = (ex.get("entitySkill") or ex.get("skill") or ex.get("name") or "").strip()
+        if ex_id and ex_id not in used_existing_ids:
+            time.sleep(random.randint(2, 5))
+            delete_itskill(session, active_bearer, profile_id, ex_id, ex_name)
+
+    # 2. Push the IT skills from profile_data.json
+    if not payload_skills:
+        print("✅ IT Skills section cleared to match profile_data.json.")
         return
 
-    print(f"Adding {len(new_skills_payload)} new IT skill(s) to Naukri...")
+    print(f"Syncing {len(payload_skills)} IT skill(s) to Naukri...")
     res = session.post(
         "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
-        headers=get_fullprofile_headers(active_bearer),
+        headers=get_fullprofile_headers(active_bearer, "PUT"),
         json={
-            "itskills": new_skills_payload,
+            "itskills": payload_skills,
             "profileId": profile_id,
         },
         timeout=30,
@@ -214,49 +240,41 @@ def update_itskills(session, active_bearer, profile_id, itskills_list):
 
     print(f"itskills Status: {res.status_code} | Response: {res.text}")
     if res.status_code in [200, 204]:
-        print("✅ Successfully added new IT Skills.")
+        print("✅ Successfully synced IT Skills.")
     elif res.status_code == 401:
         print("TOKEN EXPIRED (401) during itskills update.")
         exit(1)
     else:
-        print(f"Failed to add IT Skills (HTTP {res.status_code}).")
+        print(f"Failed to sync IT Skills (HTTP {res.status_code}).")
         exit(1)
-def fetch_existing_projects(session, active_bearer):
-    """Fetches existing projects from Naukri mapped by lowercase title. Returns None on failure."""
-    headers = get_fullprofile_headers(active_bearer)
-    headers.pop("x-http-method-override", None)
-    try:
-        res = session.get(
-            "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v2/users/self?expand_level=4",
-            headers=headers,
-            timeout=20,
-        )
-        if res.status_code != 200:
-            print(f"⚠️ Could not fetch existing projects (HTTP {res.status_code}). Skipping to avoid duplicates.")
-            return None
-
-        existing_map = {}
-        for item in res.json().get("projects", []):
-            title = (item.get("projectTitle") or "").strip().lower()
-            if title:
-                existing_map[title] = item
-
-        print(f"Found {len(existing_map)} existing project(s) on Naukri.")
-        return existing_map
-    except Exception as e:
-        print(f"⚠️ Error fetching existing projects ({e}). Skipping to avoid duplicates.")
-        return None
 
 
-def update_projects(session, active_bearer, profile_id, projects_list):
-    """Overrides/updates projects from profile_data.json without creating duplicates."""
-    if not projects_list:
+def delete_project(session, active_bearer, profile_id, project_id, title=""):
+    """Deletes a single project from Naukri by projectId."""
+    print(f"🗑️ Deleting extra/removed project '{title}' (ID: {project_id})...")
+    res = session.post(
+        f"https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0/users/self/profiles/{profile_id}/projects/{project_id}",
+        headers=get_fullprofile_headers(active_bearer, "DELETE"),
+        timeout=30,
+    )
+    print(f"Delete Project Status: {res.status_code}")
+    if res.status_code == 401:
+        print("TOKEN EXPIRED (401) during project deletion.")
+        exit(1)
+    elif res.status_code not in [200, 204]:
+        print(f"⚠️ Warning: Failed to delete project {project_id} (HTTP {res.status_code}): {res.text}")
+
+
+def update_projects(session, active_bearer, profile_id, projects_list, current_profile):
+    """Strictly syncs Projects so Naukri matches profile_data.json (updates existing, adds new, deletes extras)."""
+    if current_profile is None:
+        print("⚠️ Skipping Projects sync because current profile could not be fetched.")
         return
 
-    existing_map = fetch_existing_projects(session, active_bearer)
-    if existing_map is None:
-        return  # Abort safely so we never create duplicates
+    existing_projects = current_profile.get("projects", [])
+    print(f"Found {len(existing_projects)} existing project(s) on Naukri.")
 
+    used_existing_ids = set()
     payload_projects = []
     seen_titles = set()
 
@@ -271,13 +289,19 @@ def update_projects(session, active_bearer, profile_id, projects_list):
             continue
         seen_titles.add(title_lower)
 
-        existing = existing_map.get(title_lower, {})
+        # Match against an unused existing project on Naukri by title
+        matched = None
+        for ex in existing_projects:
+            ex_id = ex.get("projectId")
+            ex_title = (ex.get("projectTitle") or "").strip().lower()
+            if ex_title == title_lower and ex_id and ex_id not in used_existing_ids:
+                matched = ex
+                used_existing_ids.add(ex_id)
+                break
 
-        # Support teamSize as either an integer (e.g. 1) or a dict ({"id": 1, "value": 1})
         raw_team = proj.get("teamSize", 1)
         team_size = raw_team if isinstance(raw_team, dict) else {"id": int(raw_team), "value": int(raw_team)}
 
-        # Support skills as either a comma-separated string or a list
         raw_skills = proj.get("skills", "")
         skills_str = ", ".join(s.strip() for s in raw_skills if s.strip()) if isinstance(raw_skills, list) else str(raw_skills).strip()
 
@@ -300,24 +324,32 @@ def update_projects(session, active_bearer, profile_id, projects_list):
         if proj.get("endDate"):
             entry["endDate"] = str(proj["endDate"]).strip()
 
-        # Reuse existing IDs so Naukri overrides the project in place instead of duplicating it
-        project_id = proj.get("projectId") or existing.get("projectId")
+        project_id = proj.get("projectId") or (matched.get("projectId") if matched else None)
         if project_id:
             entry["projectId"] = str(project_id)
 
-        client_id = proj.get("projectClientId") or existing.get("projectClientId")
+        client_id = proj.get("projectClientId") or (matched.get("projectClientId") if matched else None)
         if client_id:
             entry["projectClientId"] = str(client_id)
 
         payload_projects.append(entry)
 
+    # 1. Delete any existing projects on Naukri that are not in profile_data.json (including old duplicates)
+    for ex in existing_projects:
+        ex_id = ex.get("projectId")
+        if ex_id and ex_id not in used_existing_ids:
+            time.sleep(random.randint(2, 5))
+            delete_project(session, active_bearer, profile_id, ex_id, ex.get("projectTitle", ""))
+
+    # 2. Push the projects from profile_data.json
     if not payload_projects:
+        print("✅ Projects section cleared to match profile_data.json.")
         return
 
     print(f"Syncing {len(payload_projects)} project(s) to Naukri...")
     res = session.post(
         "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
-        headers=get_fullprofile_headers(active_bearer),
+        headers=get_fullprofile_headers(active_bearer, "PUT"),
         json={
             "profileId": profile_id,
             "projects": payload_projects,
@@ -335,8 +367,9 @@ def update_projects(session, active_bearer, profile_id, projects_list):
         print(f"Failed to sync Projects (HTTP {res.status_code}).")
         exit(1)
 
+
 def sync_profile_data(session, active_bearer, profile_id):
-    """Reads profile_data.json and syncs supported sections to Naukri."""
+    """Reads profile_data.json and syncs all supported sections to Naukri."""
     if not os.path.exists("profile_data.json"):
         print("profile_data.json not found. Skipping profile field updates.")
         return
@@ -375,11 +408,18 @@ def sync_profile_data(session, active_bearer, profile_id):
         time.sleep(random.randint(3, 7))
         update_fullprofile_field(session, active_bearer, profile_id, "summary", summary)
 
-    # 4. IT Skills (add-only & deduplicated)
-    itskills = data.get("itskills", [])
-    if isinstance(itskills, list) and itskills:
+    # Fetch live profile once for IT Skills & Projects comparison
+    current_profile = fetch_self_profile(session, active_bearer)
+
+    # 4. IT Skills (full override: updates existing, adds new, deletes extras)
+    if "itskills" in data and isinstance(data["itskills"], list):
         time.sleep(random.randint(3, 7))
-        update_itskills(session, active_bearer, profile_id, itskills)
+        update_itskills(session, active_bearer, profile_id, data["itskills"], current_profile)
+
+    # 5. Projects (full override: updates existing, adds new, deletes extras)
+    if "projects" in data and isinstance(data["projects"], list):
+        time.sleep(random.randint(3, 7))
+        update_projects(session, active_bearer, profile_id, data["projects"], current_profile)
 
 
 def main():
@@ -488,14 +528,8 @@ def main():
         print(f"Failed to link (HTTP {save_res.status_code}).")
         exit(1)
 
-    # Step 3: Update Resume Headline, Key Skills, Summary, and IT Skills from profile_data.json
+    # Step 3: Sync all profile sections from profile_data.json
     sync_profile_data(session, active_bearer, PROFILE_ID)
-
-    # 5. Projects (override in place & deduplicated)
-    projects = data.get("projects", [])
-    if isinstance(projects, list) and projects:
-        time.sleep(random.randint(3, 7))
-        update_projects(session, active_bearer, profile_id, projects)
 
 
 if __name__ == "__main__":
