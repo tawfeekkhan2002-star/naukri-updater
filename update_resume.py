@@ -58,22 +58,10 @@ def refresh_access_token(session, fallback_bearer):
     return fallback_bearer
 
 
-def update_resume_headline(session, active_bearer, profile_id):
-    """Reads resumeHeadline from profile_data.json and updates it on Naukri."""
-    if not os.path.exists("profile_data.json"):
-        print("profile_data.json not found. Skipping headline update.")
-        return
-
-    with open("profile_data.json", "r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    headline = data.get("resumeHeadline", "").strip()
-    if not headline:
-        print("No 'resumeHeadline' found in profile_data.json. Skipping.")
-        return
-
-    print("Updating Resume Headline from profile_data.json...")
-    headline_headers = {
+def update_fullprofile_field(session, active_bearer, profile_id, field_name, field_value):
+    """Updates a single field (e.g., resumeHeadline or keySkills) on Naukri's fullprofiles endpoint."""
+    print(f"Updating {field_name} from profile_data.json...")
+    headers = {
         "accept": "application/json",
         "accept-language": "en-US,en;q=0.9",
         "appid": "105",
@@ -93,25 +81,54 @@ def update_resume_headline(session, active_bearer, profile_id):
 
     res = session.post(
         "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
-        headers=headline_headers,
+        headers=headers,
         json={
             "profile": {
-                "resumeHeadline": headline
+                field_name: field_value
             },
             "profileId": profile_id,
         },
         timeout=30,
     )
 
-    print(f"Headline Status: {res.status_code} | Response: {res.text}")
+    print(f"{field_name} Status: {res.status_code} | Response: {res.text}")
     if res.status_code in [200, 204]:
-        print("✅ Successfully updated Resume Headline.")
+        print(f"✅ Successfully updated {field_name}.")
     elif res.status_code == 401:
-        print("TOKEN EXPIRED (401) during headline update.")
+        print(f"TOKEN EXPIRED (401) during {field_name} update.")
         exit(1)
     else:
-        print(f"Failed to update headline (HTTP {res.status_code}).")
+        print(f"Failed to update {field_name} (HTTP {res.status_code}).")
         exit(1)
+
+
+def sync_profile_data(session, active_bearer, profile_id):
+    """Reads profile_data.json and syncs supported sections to Naukri."""
+    if not os.path.exists("profile_data.json"):
+        print("profile_data.json not found. Skipping profile field updates.")
+        return
+
+    with open("profile_data.json", "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    # 1. Resume Headline
+    headline = data.get("resumeHeadline", "").strip()
+    if headline:
+        time.sleep(random.randint(3, 7))
+        update_fullprofile_field(session, active_bearer, profile_id, "resumeHeadline", headline)
+
+    # 2. Key Skills (accepts either a comma-separated string or a JSON list)
+    raw_skills = data.get("keySkills")
+    if isinstance(raw_skills, list):
+        skills = ",".join(s.strip() for s in raw_skills if s.strip())
+    elif isinstance(raw_skills, str):
+        skills = ",".join(s.strip() for s in raw_skills.split(",") if s.strip())
+    else:
+        skills = ""
+
+    if skills:
+        time.sleep(random.randint(3, 7))
+        update_fullprofile_field(session, active_bearer, profile_id, "keySkills", skills)
 
 
 def main():
@@ -220,9 +237,8 @@ def main():
         print(f"Failed to link (HTTP {save_res.status_code}).")
         exit(1)
 
-    # Step 3: Update Resume Headline from profile_data.json
-    time.sleep(random.randint(3, 8))
-    update_resume_headline(session, active_bearer, PROFILE_ID)
+    # Step 3: Update Resume Headline & Key Skills from profile_data.json
+    sync_profile_data(session, active_bearer, PROFILE_ID)
 
 
 if __name__ == "__main__":
