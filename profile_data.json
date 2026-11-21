@@ -18,145 +18,21 @@
       "lastUsed": "2026",
       "years": "3",
       "months": "2"
-    },
+    }
+  ],
+  "projects": [
     {
-      "name": "Spring Boot",
-      "version": "3",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "3"
-    },
-    {
-      "name": "Microservices",
-      "entitySkillId": "56016",
-      "version": "123",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "0"
-    },
-    {
-      "name": "Java",
-      "version": "17",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "2"
-    },
-    {
-      "name": "Spring Boot",
-      "version": "3",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "3"
-    },
-    {
-      "name": "Microservices",
-      "entitySkillId": "56016",
-      "version": "123",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "0"
-    },
-    {
-      "name": "Java",
-      "version": "17",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "2"
-    },
-    {
-      "name": "Spring Boot",
-      "version": "3",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "3"
-    },
-    {
-      "name": "Microservices",
-      "entitySkillId": "56016",
-      "version": "123",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "0"
-    },
-    {
-      "name": "Java",
-      "version": "17",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "2"
-    },
-    {
-      "name": "Spring Boot",
-      "version": "3",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "3"
-    },
-    {
-      "name": "Microservices",
-      "entitySkillId": "56016",
-      "version": "123",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "0"
-    },
-    {
-      "name": "Java",
-      "version": "17",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "2"
-    },
-    {
-      "name": "Spring Boot",
-      "version": "3",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "3"
-    },
-    {
-      "name": "Microservices",
-      "entitySkillId": "56016",
-      "version": "123",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "0"
-    },
-    {
-      "name": "Java",
-      "version": "17",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "2"
-    },
-    {
-      "name": "Spring Boot",
-      "version": "3",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "3"
-    },
-    {
-      "name": "Microservices",
-      "entitySkillId": "56016",
-      "version": "123",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "0"
-    },
-    {
-      "name": "Java 17",
-      "version": "17",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "2"
-    },
-    {
-      "name": "Spring Boots",
-      "version": "3",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "3"
+      "projectTitle": "AI-Powered Document Management System - Microservices, React, Kafka, Spring AI (RAG)",
+      "clientName": "Personal Project",
+      "startDate": "2026-06-01",
+      "endDate": "2026-09-01",
+      "employmentType": "Full Time",
+      "isOnSiteProject": false,
+      "projectDetails": "Microservices-based Electronic Document Management System: every uploaded document is auto-enriched with an AI summary, sensitivity level and tags, and users can \"chat with their documents\" via Retrieval-Augmented Generation (RAG).",
+      "skills": "Java, Spring Boot, Apache Kafka, React.js, GenAI",
+      "role": "Designed and built the entire system - 4 Spring Boot microservices, Kafka pipeline, AI/RAG service and React frontend",
+      "teamSize": 1,
+      "designation": { "id": 10, "value": "Programmer" }
     }
   ]
 }
