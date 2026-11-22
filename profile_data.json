@@ -105,5 +105,31 @@
     "expectedCtcCurrency": "INR",
     "absoluteExpectedCtc": "1250000",
     "joinDate": ""
+  },
+  "basicDetails": {
+    "careerStartDate": "2023-09-25",
+    "profile": {
+      "name": "Tawfeek Khan",
+      "city": { "id": 139, "value": "Pune", "subValue": "" },
+      "country": { "id": 11, "value": "INDIA" },
+      "noticePeriod": { "id": 1, "value": "15 Days or less" },
+      "currency": "INR",
+      "absoluteCtc": "800000"
+    },
+    "user": {
+      "mobile": "9370418072",
+      "residencePhone": {
+        "countryCode": "",
+        "areaCode": "",
+        "phoneNumber": ""
+      }
+    },
+    "profileAdditional": {
+      "fixedCtc": "800000",
+      "variableCtc": "",
+      "stocks": [],
+      "salaryDDId": 1,
+      "locality": { "id": "24434", "value": "Hinjewadi" }
+    }
   }
 }
