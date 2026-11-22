@@ -623,6 +623,11 @@ def sync_profile_data(session, active_bearer, profile_id):
             data.get("employmentProfile"),
             current_profile,
         )
+    # 7. Career Profile (full override + set rotation)
+    career_profile = data.get("careerProfile")
+    if isinstance(career_profile, dict) and career_profile:
+        time.sleep(random.randint(3, 7))
+        update_career_profile(session, active_bearer, profile_id, career_profile)
 
 
 def main():
@@ -733,14 +738,6 @@ def main():
 
     # Step 3: Sync all profile sections from profile_data.json
     sync_profile_data(session, active_bearer, PROFILE_ID)
-    
-    # 7. Career Profile (full override + set rotation)
-    career_profile = data.get("careerProfile")
-    if isinstance(career_profile, dict) and career_profile:
-        time.sleep(random.randint(3, 7))
-        update_career_profile(session, active_bearer, profile_id, career_profile)
-
-
 
 
 if __name__ == "__main__":
