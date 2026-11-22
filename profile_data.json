@@ -3,22 +3,10 @@
   "summary": "Senior Software Engineer with 3+ years of experience designing and developing scalable microservices and distributed backend systems...",
   "keySkills": ["Java", "Spring", "Java Spring Boot", "Microservices", "Apache Kafka", "GraphQL", "AWS","Scala","Java","C++"],
   "noticePeriod": "15 Days or less",
-  "itskills": [
-    {
-      "name": "Microservices",
-      "entitySkillId": "56016",
-      "version": "123",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "0"
-    },
-    {
-      "name": "Java",
-      "version": "17",
-      "lastUsed": "2026",
-      "years": "3",
-      "months": "2"
-    }
+  "itSkills": [
+    { "skill": "Java", "version": "17" },
+    { "skill": "Spring Boot", "experience": { "year": 2, "month": 6 } },
+    { "skill": "Docker", "experience": { "year": 0, "month": 0 } }
   ],
   "projects": [
     {
