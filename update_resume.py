@@ -5,6 +5,7 @@ import random
 import string
 from datetime import datetime
 from curl_cffi import requests, CurlMime
+from datetime import datetime, timezone
 
 PROFILE_ID = os.environ.get("PROFILE_ID")
 BEARER_TOKEN = os.environ.get("NAUKRI_BEARER")
@@ -513,6 +514,50 @@ def update_employments(session, active_bearer, profile_id, employments_list, emp
         if idx < len(payload_employments):
             time.sleep(random.randint(2, 5))
 
+def update_career_profile(session, active_bearer, profile_id, career_profile):
+    """Overrides Career Profile on Naukri and rotates desiredRoleSets (and optional locationSets)."""
+    if not isinstance(career_profile, dict) or not career_profile:
+        return
+
+    payload = dict(career_profile)
+
+    # Slot 0: Morning run (before 12:00 PM IST / 06:30 UTC) | Slot 1: Afternoon/Evening run
+    now_utc = datetime.now(timezone.utc)
+    slot_index = 0 if (now_utc.hour < 6 or (now_utc.hour == 6 and now_utc.minute < 30)) else 1
+
+    role_sets = payload.pop("desiredRoleSets", None)
+    if isinstance(role_sets, list) and role_sets:
+        chosen_roles = role_sets[slot_index % len(role_sets)]
+        payload["desiredRoleTypeId"] = chosen_roles
+        print(f"🔄 Selected Role Set {(slot_index % len(role_sets)) + 1}: {[r['value'] for r in chosen_roles]}")
+
+    location_sets = payload.pop("locationSets", None)
+    if isinstance(location_sets, list) and location_sets:
+        chosen_locs = location_sets[slot_index % len(location_sets)]
+        payload["newLocationPrefId"] = chosen_locs
+        print(f"🔄 Selected Location Set {(slot_index % len(location_sets)) + 1}: {[l['value'] for l in chosen_locs]}")
+
+    print("Updating Career Profile from profile_data.json...")
+    res = session.post(
+        "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
+        headers=get_fullprofile_headers(active_bearer, "PUT"),
+        json={
+            "profile": payload,
+            "profileId": profile_id,
+        },
+        timeout=30,
+    )
+
+    print(f"careerProfile Status: {res.status_code} | Response: {res.text}")
+    if res.status_code in [200, 204]:
+        print("✅ Successfully updated Career Profile.")
+    elif res.status_code == 401:
+        print("TOKEN EXPIRED (401) during careerProfile update.")
+        exit(1)
+    else:
+        print(f"Failed to update Career Profile (HTTP {res.status_code}).")
+        exit(1)
+
 
 def sync_profile_data(session, active_bearer, profile_id):
     """Reads profile_data.json and syncs all supported sections to Naukri."""
@@ -688,6 +733,14 @@ def main():
 
     # Step 3: Sync all profile sections from profile_data.json
     sync_profile_data(session, active_bearer, PROFILE_ID)
+    
+    # 7. Career Profile (full override + set rotation)
+    career_profile = data.get("careerProfile")
+    if isinstance(career_profile, dict) and career_profile:
+        time.sleep(random.randint(3, 7))
+        update_career_profile(session, active_bearer, profile_id, career_profile)
+
+
 
 
 if __name__ == "__main__":
