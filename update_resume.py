@@ -204,9 +204,16 @@ def update_it_skills(session, active_bearer, profile_id, it_skills, current_prof
             "lastUsed": {"id": current_year, "value": current_year},
         }
 
-        # Determine experience (explicit if provided, else auto-calculated from default_start_date)
+        # Determine experience priority:
+        # 1. Skill-specific startDate (auto-increments every month)
+        # 2. Explicit experienceTime / experience (e.g., 0y 0m for "-")
+        # 3. Default careerStartDate (2023-09-25)
+        skill_start = str(raw.get("startDate") or "").strip()
         exp_obj = raw.get("experienceTime") or raw.get("experience")
-        if isinstance(exp_obj, dict):
+
+        if skill_start:
+            exp_y, exp_m = calculate_experience(skill_start)
+        elif isinstance(exp_obj, dict):
             exp_y = int(exp_obj.get("year") or 0)
             exp_m = int(exp_obj.get("month") or 0)
         elif "expYear" in raw or "expMonth" in raw:
@@ -215,7 +222,7 @@ def update_it_skills(session, active_bearer, profile_id, it_skills, current_prof
         else:
             exp_y, exp_m = auto_years, auto_months
 
-       # Pass empty strings for year/month if 0 year and 0 month
+        # Pass empty strings for year/month if 0 year and 0 month
         if exp_y == 0 and exp_m == 0:
             entry["experienceTime"] = {"year": "", "month": ""}
         else:
