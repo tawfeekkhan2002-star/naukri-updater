@@ -4,9 +4,12 @@
   "keySkills": ["Java", "Spring", "Java Spring Boot", "Microservices", "Apache Kafka", "GraphQL", "AWS","Scala","Java","C++"],
   "noticePeriod": "15 Days or less",
   "itSkills": [
-    { "skill": "Java", "version": "17" },
-    { "skill": "Spring Boot", "experience": { "year": 2, "month": 6 } },
-    { "skill": "Docker", "experience": { "year": 0, "month": 0 } }
+    { "skill": "React.js", "version": "18", "startDate": "2025-05-01" },
+    { "skill": "Javascript", "startDate": "2025-05-01" },
+    { "skill": "Generative AI", "startDate": "2026-05-01" },
+    { "skill": "LLM", "startDate": "2026-05-01" },
+    { "skill": "RAG", "startDate": "2026-05-01" },
+    { "skill": "Prompt Engineering", "startDate": "2026-05-01" }
   ],
   "projects": [
     {
