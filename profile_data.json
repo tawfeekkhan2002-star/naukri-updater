@@ -75,14 +75,27 @@
     "desiredJobType": ["", "permanent"],
     "desiredEmploymentType": ["Full Time"],
     "newLocationPrefId": [
-      { "id": "97", "value": "Bangalore/Bengaluru" },
-      { "id": "139", "value": " Pune" },
-      { "id": "9513", "value": " Remote" }
+      { "id": "97", "value": "Bengaluru" },
+      { "id": "139", "value": "Pune" },
+      { "id": "17", "value": "Hyderabad" },
+      { "id": "134", "value": "Mumbai" },
+      { "id": "183", "value": "Chennai" },
+      { "id": "220", "value": "Noida" },
+      { "id": "73", "value": "Gurugram" },
+      { "id": "6", "value": "New Delhi" },
+      { "id": "9513", "value": "Remote" }
     ],
-    "desiredRoleTypeId": [
-      { "id": "126329", "value": "Java Back End Developer" },
-      { "id": "106422", "value": " Backend Java Developer" },
-      { "id": "16881", "value": " Fullstack Software Developer" }
+    "desiredRoleSets": [
+      [
+        { "id": "17342", "value": "Java Full Stack Developer" },
+        { "id": "16881", "value": "Fullstack Software Developer" },
+        { "id": "80", "value": "Senior Software Engineer" }
+      ],
+      [
+        { "id": "2700", "value": "Java Developer" },
+        { "id": "126329", "value": "Java Back End Developer" },
+        { "id": "126370", "value": "Java Spring Boot Developer" }
+      ]
     ],
     "shiftPrefTime": { "id": "F", "value": "Flexible" },
     "expectedCtcCurrency": "INR",
