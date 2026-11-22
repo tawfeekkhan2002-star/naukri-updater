@@ -215,8 +215,10 @@ def update_it_skills(session, active_bearer, profile_id, it_skills, current_prof
         else:
             exp_y, exp_m = auto_years, auto_months
 
-        # Omit experienceTime completely if 0 year and 0 month
-        if not (exp_y == 0 and exp_m == 0):
+       # Pass empty strings for year/month if 0 year and 0 month
+        if exp_y == 0 and exp_m == 0:
+            entry["experienceTime"] = {"year": "", "month": ""}
+        else:
             entry["experienceTime"] = {"year": exp_y, "month": exp_m}
 
         payload_skills.append(entry)
