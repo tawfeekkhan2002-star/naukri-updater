@@ -162,24 +162,19 @@ def _extract_skill_name(item):
             return str(val).strip()
     return ""
 
-
 def update_it_skills(session, active_bearer, profile_id, it_skills, current_profile, default_start_date="2023-09-25"):
-    """Deduplicates IT skills, updates existing skills in-place by skillId, cleans up duplicates, and auto-sets lastUsed/experienceTime."""
+    """Full-override IT Skills sync: deduplicates profile_data.json, pushes clean list, then deletes all old skillIds."""
     if not isinstance(it_skills, list) or not it_skills:
         return
 
+    # 1. Collect all existing Naukri IT skillIds to clean up after a successful push
     existing_raw = (current_profile or {}).get("itskills") or []
-    print(f"Found {len(existing_raw)} existing IT skill(s) on Naukri.")
-
-    # 1. Map existing Naukri IT skills by lowercase name -> list of skillIds
-    existing_by_name = {}
-    for item in existing_raw:
-        if not isinstance(item, dict):
-            continue
-        name = str(item.get("skill") or item.get("entitySkill") or "").strip()
-        skill_id = item.get("skillId") or item.get("id")
-        if name and skill_id:
-            existing_by_name.setdefault(name.lower(), []).append(str(skill_id))
+    old_skill_ids = [
+        str(item.get("skillId") or item.get("id"))
+        for item in existing_raw
+        if isinstance(item, dict) and (item.get("skillId") or item.get("id"))
+    ]
+    print(f"Found {len(old_skill_ids)} existing IT skill(s) on Naukri to replace.")
 
     # 2. Pre-calculate current year and default experience
     current_year = datetime.now(timezone.utc).year
@@ -188,7 +183,6 @@ def update_it_skills(session, active_bearer, profile_id, it_skills, current_prof
     # 3. Deduplicate profile_data.json skills and build payload
     seen_local = set()
     payload_skills = []
-    duplicate_ids_to_delete = []
 
     for raw in it_skills:
         if not isinstance(raw, dict):
@@ -225,20 +219,14 @@ def update_it_skills(session, active_bearer, profile_id, it_skills, current_prof
         if not (exp_y == 0 and exp_m == 0):
             entry["experienceTime"] = {"year": exp_y, "month": exp_m}
 
-        # Attach existing Naukri skillId to update in-place instead of appending
-        matched_ids = existing_by_name.get(key, [])
-        if matched_ids:
-            entry["skillId"] = matched_ids[0]
-            if len(matched_ids) > 1:
-                duplicate_ids_to_delete.extend(matched_ids[1:])
-
         payload_skills.append(entry)
 
     if not payload_skills:
         print("No valid IT skills to sync.")
         return
 
-    print(f"Syncing {len(payload_skills)} unique IT skill(s) to Naukri (in-place update)...")
+    # 4. Push the clean, deduplicated list first (safe: old skills aren't deleted if this fails)
+    print(f"Syncing {len(payload_skills)} unique IT skill(s) to Naukri...")
     res = session.post(
         "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
         headers=get_fullprofile_headers(active_bearer, "PUT"),
@@ -251,25 +239,33 @@ def update_it_skills(session, active_bearer, profile_id, it_skills, current_prof
 
     print(f"itskills Status: {res.status_code} | Response: {res.text}")
     if res.status_code in [200, 204]:
-        print("✅ Successfully synced IT Skills.")
+        print("✅ Successfully pushed fresh IT Skills.")
     elif res.status_code == 401:
         print("TOKEN EXPIRED (401) during itskills update.")
         exit(1)
     else:
-        print(f"Failed to update IT Skills (HTTP {res.status_code}). Payload sent: {payload_skills}")
+        print(f"Failed to update IT Skills (HTTP {res.status_code}).")
         exit(1)
 
-    # 4. Clean up any pre-existing duplicate IT skill IDs on Naukri
-    for dup_id in duplicate_ids_to_delete:
+    # 5. Delete all old IT skill IDs so only the fresh list remains
+    deleted_count = 0
+    for old_id in old_skill_ids:
         try:
             del_res = session.post(
-                f"https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0/users/self/profiles/{profile_id}/itskills/{dup_id}",
+                f"https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0/users/self/profiles/{profile_id}/itskills/{old_id}",
                 headers=get_fullprofile_headers(active_bearer, "DELETE"),
                 timeout=20,
             )
-            print(f"🧹 Deleted duplicate IT skill ID {dup_id} (Status: {del_res.status_code})")
+            if del_res.status_code in [200, 204]:
+                deleted_count += 1
+            else:
+                print(f"⚠️ Failed to delete old IT skill {old_id} (Status: {del_res.status_code})")
+            time.sleep(0.2)
         except Exception as e:
-            print(f"⚠️ Could not delete duplicate IT skill ID {dup_id}: {e}")
+            print(f"⚠️ Error deleting old IT skill {old_id}: {e}")
+
+    print(f"🧹 Cleaned up {deleted_count}/{len(old_skill_ids)} old IT skill(s).")
+
             
 def delete_project(session, active_bearer, profile_id, project_id, title=""):
     """Deletes a single project from Naukri by projectId."""
