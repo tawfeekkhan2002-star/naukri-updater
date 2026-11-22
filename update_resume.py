@@ -558,6 +558,70 @@ def update_career_profile(session, active_bearer, profile_id, career_profile):
         print(f"Failed to update Career Profile (HTTP {res.status_code}).")
         exit(1)
 
+def calculate_experience(start_date_str):
+    """Calculates exact (years, months) of experience from YYYY-MM-DD to today."""
+    start = datetime.strptime(start_date_str.strip(), "%Y-%m-%d").date()
+    today = datetime.now(timezone.utc).date()
+
+    years = today.year - start.year
+    months = today.month - start.month
+
+    if today.day < start.day:
+        months -= 1
+    if months < 0:
+        years -= 1
+        months += 12
+
+    return max(0, years), max(0, months)
+
+
+def update_basic_details(session, active_bearer, profile_id, basic_details):
+    """Updates Basic Details on Naukri and auto-calculates total experience from careerStartDate."""
+    if not isinstance(basic_details, dict) or not basic_details:
+        return
+
+    profile_part = dict(basic_details.get("profile", {}))
+    user_part = dict(basic_details.get("user", {}))
+    additional_part = dict(basic_details.get("profileAdditional", {}))
+
+    # Auto-calculate experience from careerStartDate (YYYY-MM-DD)
+    start_date_str = str(basic_details.get("careerStartDate", "")).strip()
+    if start_date_str:
+        exp_years, exp_months = calculate_experience(start_date_str)
+        profile_part["experience"] = {"year": exp_years, "month": exp_months}
+        print(f"📅 Auto-calculated experience from {start_date_str}: {exp_years} yr(s) {exp_months} mo(s)")
+
+    # Inject profileId into profileAdditional automatically
+    if additional_part:
+        additional_part["profileId"] = profile_id
+
+    body = {
+        "profile": profile_part,
+        "profileId": profile_id,
+    }
+    if user_part:
+        body["user"] = user_part
+    if additional_part:
+        body["profileAdditional"] = additional_part
+
+    print("Updating Basic Details from profile_data.json...")
+    res = session.post(
+        "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
+        headers=get_fullprofile_headers(active_bearer, "PUT"),
+        json=body,
+        timeout=30,
+    )
+
+    print(f"basicDetails Status: {res.status_code} | Response: {res.text}")
+    if res.status_code in [200, 204]:
+        print("✅ Successfully updated Basic Details.")
+    elif res.status_code == 401:
+        print("TOKEN EXPIRED (401) during basicDetails update.")
+        exit(1)
+    else:
+        print(f"Failed to update Basic Details (HTTP {res.status_code}).")
+        exit(1)
+
 
 def sync_profile_data(session, active_bearer, profile_id):
     """Reads profile_data.json and syncs all supported sections to Naukri."""
@@ -628,6 +692,12 @@ def sync_profile_data(session, active_bearer, profile_id):
     if isinstance(career_profile, dict) and career_profile:
         time.sleep(random.randint(3, 7))
         update_career_profile(session, active_bearer, profile_id, career_profile)
+        
+    # 8. Basic Details (auto-calculates experience from careerStartDate)
+    basic_details = data.get("basicDetails")
+    if isinstance(basic_details, dict) and basic_details:
+        time.sleep(random.randint(3, 7))
+        update_basic_details(session, active_bearer, profile_id, basic_details)
 
 
 def main():
