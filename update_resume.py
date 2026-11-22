@@ -152,26 +152,49 @@ def delete_itskill(session, active_bearer, profile_id, skill_id, name=""):
         print(f"⚠️ Warning: Failed to delete IT skill {skill_id} (HTTP {res.status_code}): {res.text}")
 
 
+def _extract_skill_name(item):
+    """Extracts the skill name string from a Naukri IT skill object (handles string or dict values)."""
+    for key in ("name", "skill", "skillName"):
+        val = item.get(key)
+        if isinstance(val, dict):
+            val = val.get("value") or val.get("name")
+        if val:
+            return str(val).strip()
+    return ""
+
+
 def update_it_skills(session, active_bearer, profile_id, it_skills, current_profile, default_start_date="2023-09-25"):
     """Deduplicates IT skills, updates existing skills in-place by ID, cleans up duplicates, and auto-sets lastUsed/experience."""
     if not isinstance(it_skills, list) or not it_skills:
         return
 
-    # 1. Map existing Naukri IT skills by lowercase name -> list of IDs
     existing_raw = (current_profile or {}).get("itskills") or []
+    print(f"Found {len(existing_raw)} existing IT skill(s) on Naukri.")
+
+    # Detect exact schema from Naukri's own response
+    sample = existing_raw[0] if existing_raw and isinstance(existing_raw[0], dict) else {}
+    if sample:
+        print(f"ℹ️ Sample existing IT skill schema: {sample}")
+
+    name_key = "skill" if "skill" in sample else "name"
+    uses_flat_exp = "expYear" in sample or "experienceYear" in sample
+    exp_year_key = "experienceYear" if "experienceYear" in sample else "expYear"
+    exp_month_key = "experienceMonth" if "experienceMonth" in sample else "expMonth"
+    last_used_is_str = isinstance(sample.get("lastUsed"), str)
+
+    # 1. Map existing Naukri IT skills by lowercase name -> list of IDs
     existing_by_name = {}
     for item in existing_raw:
         if not isinstance(item, dict):
             continue
-        name = str(item.get("name") or item.get("skill") or "").strip()
+        name = _extract_skill_name(item)
         skill_id = item.get("id")
         if name and skill_id:
             existing_by_name.setdefault(name.lower(), []).append(str(skill_id))
 
-    print(f"Found {len(existing_raw)} existing IT skill(s) on Naukri.")
-
     # 2. Pre-calculate default experience and current year
     current_year = datetime.now(timezone.utc).year
+    last_used_val = str(current_year) if last_used_is_str else current_year
     auto_years, auto_months = calculate_experience(default_start_date)
 
     # 3. Deduplicate profile_data.json skills and build payload
@@ -183,7 +206,7 @@ def update_it_skills(session, active_bearer, profile_id, it_skills, current_prof
         if not isinstance(raw, dict):
             continue
 
-        skill_name = str(raw.get("name") or raw.get("skill") or "").strip()
+        skill_name = _extract_skill_name(raw)
         if not skill_name:
             continue
 
@@ -194,27 +217,28 @@ def update_it_skills(session, active_bearer, profile_id, it_skills, current_prof
         seen_local.add(key)
 
         entry = {
-            "name": skill_name,
+            name_key: skill_name,
             "version": str(raw.get("version") or "").strip(),
-            "lastUsed": current_year,
+            "lastUsed": last_used_val,
         }
 
-        # Experience logic:
-        # - If provided in profile_data.json: use it, unless both year & month are 0 (then omit)
-        # - If not provided: auto-calculate from default_start_date (omit if 0y 0m)
+        # Determine experience (explicit if provided, else auto-calculated from default_start_date)
         if "experience" in raw and isinstance(raw["experience"], dict):
             exp_y = int(raw["experience"].get("year") or 0)
             exp_m = int(raw["experience"].get("month") or 0)
-            if not (exp_y == 0 and exp_m == 0):
-                entry["experience"] = {"year": exp_y, "month": exp_m}
         elif "expYear" in raw or "expMonth" in raw:
             exp_y = int(raw.get("expYear") or 0)
             exp_m = int(raw.get("expMonth") or 0)
-            if not (exp_y == 0 and exp_m == 0):
-                entry["experience"] = {"year": exp_y, "month": exp_m}
         else:
-            if not (auto_years == 0 and auto_months == 0):
-                entry["experience"] = {"year": auto_years, "month": auto_months}
+            exp_y, exp_m = auto_years, auto_months
+
+        # Omit experience completely if 0 year and 0 month
+        if not (exp_y == 0 and exp_m == 0):
+            if uses_flat_exp:
+                entry[exp_year_key] = exp_y
+                entry[exp_month_key] = exp_m
+            else:
+                entry["experience"] = {"year": exp_y, "month": exp_m}
 
         # Attach existing Naukri ID to update in-place instead of appending
         matched_ids = existing_by_name.get(key, [])
