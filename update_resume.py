@@ -163,15 +163,15 @@ def update_it_skills(session, active_bearer, profile_id, it_skills, current_prof
     for item in existing_raw:
         if not isinstance(item, dict):
             continue
-        name = str(item.get("skill") or item.get("name") or "").strip()
+        name = str(item.get("name") or item.get("skill") or "").strip()
         skill_id = item.get("id")
         if name and skill_id:
             existing_by_name.setdefault(name.lower(), []).append(str(skill_id))
 
     print(f"Found {len(existing_raw)} existing IT skill(s) on Naukri.")
 
-    # 2. Pre-calculate default experience from careerStartDate
-    current_year = str(datetime.now(timezone.utc).year)
+    # 2. Pre-calculate default experience and current year
+    current_year = datetime.now(timezone.utc).year
     auto_years, auto_months = calculate_experience(default_start_date)
 
     # 3. Deduplicate profile_data.json skills and build payload
@@ -183,7 +183,7 @@ def update_it_skills(session, active_bearer, profile_id, it_skills, current_prof
         if not isinstance(raw, dict):
             continue
 
-        skill_name = str(raw.get("skill") or raw.get("name") or "").strip()
+        skill_name = str(raw.get("name") or raw.get("skill") or "").strip()
         if not skill_name:
             continue
 
@@ -194,13 +194,10 @@ def update_it_skills(session, active_bearer, profile_id, it_skills, current_prof
         seen_local.add(key)
 
         entry = {
-            "skill": skill_name,
+            "name": skill_name,
+            "version": str(raw.get("version") or "").strip(),
             "lastUsed": current_year,
         }
-
-        # Preserve version if provided
-        if raw.get("version") not in (None, ""):
-            entry["version"] = str(raw["version"]).strip()
 
         # Experience logic:
         # - If provided in profile_data.json: use it, unless both year & month are 0 (then omit)
@@ -250,21 +247,20 @@ def update_it_skills(session, active_bearer, profile_id, it_skills, current_prof
         print("TOKEN EXPIRED (401) during itskills update.")
         exit(1)
     else:
-        print(f"Failed to update IT Skills (HTTP {res.status_code}).")
+        print(f"Failed to update IT Skills (HTTP {res.status_code}). Payload sent: {payload_skills}")
         exit(1)
 
     # 4. Clean up any pre-existing duplicate IT skill IDs on Naukri
     for dup_id in duplicate_ids_to_delete:
         try:
             del_res = session.post(
-                f"https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/itskills/{dup_id}",
+                f"https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0/users/self/profiles/{profile_id}/itskills/{dup_id}",
                 headers=get_fullprofile_headers(active_bearer, "DELETE"),
                 timeout=20,
             )
             print(f"🧹 Deleted duplicate IT skill ID {dup_id} (Status: {del_res.status_code})")
         except Exception as e:
             print(f"⚠️ Could not delete duplicate IT skill ID {dup_id}: {e}")
-
 
 def delete_project(session, active_bearer, profile_id, project_id, title=""):
     """Deletes a single project from Naukri by projectId."""
