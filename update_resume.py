@@ -685,10 +685,11 @@ def sync_profile_data(session, active_bearer, profile_id):
     # Fetch live profile once for IT Skills, Projects, and Employments comparison
     current_profile = fetch_self_profile(session, active_bearer)
 
-    # 4. IT Skills (full override)
-    if "itskills" in data and isinstance(data["itskills"], list):
+    # 4. IT Skills (deduplicated + in-place update + auto lastUsed/experience)
+    start_date = (data.get("basicDetails") or {}).get("careerStartDate", "2023-09-25")
+    if "itSkills" in data and isinstance(data["itSkills"], list):
         time.sleep(random.randint(3, 7))
-        update_itskills(session, active_bearer, profile_id, data["itskills"], current_profile)
+        update_it_skills(session, active_bearer, profile_id, data["itSkills"], current_profile, start_date)
 
     # 5. Projects (full override)
     if "projects" in data and isinstance(data["projects"], list):
