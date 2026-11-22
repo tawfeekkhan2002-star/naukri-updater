@@ -152,80 +152,87 @@ def delete_itskill(session, active_bearer, profile_id, skill_id, name=""):
         print(f"⚠️ Warning: Failed to delete IT skill {skill_id} (HTTP {res.status_code}): {res.text}")
 
 
-def update_itskills(session, active_bearer, profile_id, itskills_list, current_profile):
-    """Strictly syncs IT Skills so Naukri matches profile_data.json (updates existing, adds new, deletes extras)."""
-    if current_profile is None:
-        print("⚠️ Skipping IT skills sync because current profile could not be fetched.")
+def update_it_skills(session, active_bearer, profile_id, it_skills, current_profile, default_start_date="2023-09-25"):
+    """Deduplicates IT skills, updates existing skills in-place by ID, cleans up duplicates, and auto-sets lastUsed/experience."""
+    if not isinstance(it_skills, list) or not it_skills:
         return
 
-    existing_itskills = current_profile.get("itskills", [])
-    print(f"Found {len(existing_itskills)} existing IT skill(s) on Naukri.")
+    # 1. Map existing Naukri IT skills by lowercase name -> list of IDs
+    existing_raw = (current_profile or {}).get("itskills") or []
+    existing_by_name = {}
+    for item in existing_raw:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("skill") or item.get("name") or "").strip()
+        skill_id = item.get("id")
+        if name and skill_id:
+            existing_by_name.setdefault(name.lower(), []).append(str(skill_id))
 
-    used_existing_ids = set()
+    print(f"Found {len(existing_raw)} existing IT skill(s) on Naukri.")
+
+    # 2. Pre-calculate default experience from careerStartDate
+    current_year = str(datetime.now(timezone.utc).year)
+    auto_years, auto_months = calculate_experience(default_start_date)
+
+    # 3. Deduplicate profile_data.json skills and build payload
+    seen_local = set()
     payload_skills = []
-    seen_in_file = set()
+    duplicate_ids_to_delete = []
 
-    for skill in itskills_list:
-        name = str(skill.get("name", "")).strip()
-        if not name:
+    for raw in it_skills:
+        if not isinstance(raw, dict):
             continue
 
-        name_lower = name.lower()
-        if name_lower in seen_in_file:
-            print(f"⏭️ Skipping duplicate IT skill '{name}' in profile_data.json.")
+        skill_name = str(raw.get("skill") or raw.get("name") or "").strip()
+        if not skill_name:
             continue
-        seen_in_file.add(name_lower)
 
-        matched = None
-        for ex in existing_itskills:
-            ex_id = ex.get("id") or ex.get("sid")
-            ex_name = (
-                ex.get("entitySkill")
-                or ex.get("skill")
-                or ex.get("name")
-                or ""
-            ).strip().lower()
-            if ex_name == name_lower and ex_id and ex_id not in used_existing_ids:
-                matched = ex
-                used_existing_ids.add(ex_id)
-                break
+        key = skill_name.lower()
+        if key in seen_local:
+            print(f"⚠️ Skipping duplicate skill in profile_data.json: '{skill_name}'")
+            continue
+        seen_local.add(key)
 
-        last_used = str(skill.get("lastUsed", datetime.now().year)).strip()
         entry = {
-            "entitySkill": name,
-            "version": str(skill.get("version", "")).strip(),
-            "lastUsed": {
-                "id": last_used,
-                "value": f" {last_used}  ",
-            },
-            "experienceTime": {
-                "year": str(skill.get("years", "0")).strip(),
-                "month": str(skill.get("months", "0")).strip(),
-            },
-            "sid": matched.get("sid", -1) if matched else -1,
+            "skill": skill_name,
+            "lastUsed": current_year,
         }
 
-        if matched and matched.get("id"):
-            entry["id"] = matched["id"]
+        # Preserve version if provided
+        if raw.get("version") not in (None, ""):
+            entry["version"] = str(raw["version"]).strip()
 
-        skill_entity_id = skill.get("entitySkillId") or (matched.get("entitySkillId") if matched else None)
-        if skill_entity_id:
-            entry["entitySkillId"] = str(skill_entity_id)
+        # Experience logic:
+        # - If provided in profile_data.json: use it, unless both year & month are 0 (then omit)
+        # - If not provided: auto-calculate from default_start_date (omit if 0y 0m)
+        if "experience" in raw and isinstance(raw["experience"], dict):
+            exp_y = int(raw["experience"].get("year") or 0)
+            exp_m = int(raw["experience"].get("month") or 0)
+            if not (exp_y == 0 and exp_m == 0):
+                entry["experience"] = {"year": exp_y, "month": exp_m}
+        elif "expYear" in raw or "expMonth" in raw:
+            exp_y = int(raw.get("expYear") or 0)
+            exp_m = int(raw.get("expMonth") or 0)
+            if not (exp_y == 0 and exp_m == 0):
+                entry["experience"] = {"year": exp_y, "month": exp_m}
+        else:
+            if not (auto_years == 0 and auto_months == 0):
+                entry["experience"] = {"year": auto_years, "month": auto_months}
+
+        # Attach existing Naukri ID to update in-place instead of appending
+        matched_ids = existing_by_name.get(key, [])
+        if matched_ids:
+            entry["id"] = matched_ids[0]
+            if len(matched_ids) > 1:
+                duplicate_ids_to_delete.extend(matched_ids[1:])
 
         payload_skills.append(entry)
 
-    for ex in existing_itskills:
-        ex_id = ex.get("id") or ex.get("sid")
-        ex_name = (ex.get("entitySkill") or ex.get("skill") or ex.get("name") or "").strip()
-        if ex_id and ex_id not in used_existing_ids:
-            time.sleep(random.randint(2, 5))
-            delete_itskill(session, active_bearer, profile_id, ex_id, ex_name)
-
     if not payload_skills:
-        print("✅ IT Skills section cleared to match profile_data.json.")
+        print("No valid IT skills to sync.")
         return
 
-    print(f"Syncing {len(payload_skills)} IT skill(s) to Naukri...")
+    print(f"Syncing {len(payload_skills)} unique IT skill(s) to Naukri (in-place update)...")
     res = session.post(
         "https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/fullprofiles",
         headers=get_fullprofile_headers(active_bearer, "PUT"),
@@ -243,8 +250,20 @@ def update_itskills(session, active_bearer, profile_id, itskills_list, current_p
         print("TOKEN EXPIRED (401) during itskills update.")
         exit(1)
     else:
-        print(f"Failed to sync IT Skills (HTTP {res.status_code}).")
+        print(f"Failed to update IT Skills (HTTP {res.status_code}).")
         exit(1)
+
+    # 4. Clean up any pre-existing duplicate IT skill IDs on Naukri
+    for dup_id in duplicate_ids_to_delete:
+        try:
+            del_res = session.post(
+                f"https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v1/users/self/itskills/{dup_id}",
+                headers=get_fullprofile_headers(active_bearer, "DELETE"),
+                timeout=20,
+            )
+            print(f"🧹 Deleted duplicate IT skill ID {dup_id} (Status: {del_res.status_code})")
+        except Exception as e:
+            print(f"⚠️ Could not delete duplicate IT skill ID {dup_id}: {e}")
 
 
 def delete_project(session, active_bearer, profile_id, project_id, title=""):
