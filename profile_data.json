@@ -1,7 +1,10 @@
 {
   "resumeHeadline": "Senior Software Engineer | Java 17, Spring Boot, Microservices, Kafka, AWS, Scala",
   "summary": "Senior Software Engineer with 3+ years of experience designing and developing scalable microservices and distributed backend systems...",
-  "keySkills": ["Java", "Spring", "Java Spring Boot", "Microservices", "Apache Kafka", "GraphQL", "AWS","Scala","Java","C++"],
+  "keySkillSets": [
+    "Java, Java 17, Spring Boot, Microservices, REST APIs, Hibernate, Spring Security, Apache Kafka, PostgreSQL, MySQL, Redis, AWS, React.js, JavaScript, Full Stack Development, System Design, JUnit, Git",
+    "Java, Java 17, Spring Boot, Microservices, Event-Driven Architecture, REST APIs, Apache Kafka, PostgreSQL, MySQL, Redis, AWS, Docker, Kubernetes, CI/CD, Jenkins, Keycloak, OAuth 2.0, Generative AI, LLM, RAG"
+  ],
   "noticePeriod": "15 Days or less",
   "itSkills": [
     { "skill": "React.js", "version": "18", "startDate": "2025-05-01" },
