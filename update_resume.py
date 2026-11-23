@@ -766,7 +766,7 @@ def sync_profile_data(session, active_bearer, profile_id, mode):
         print("⏭️ Skipping IT Skills, Projects, Employments & Basic Details (runs Sun / 1st / 25th).")
         return
 
-    current_profile = fetch_current_profile(session, active_bearer)
+    current_profile = fetch_self_profile(session, active_bearer)
 
     # IT Skills (full override + dynamic startDate experience)
     start_date = (data.get("basicDetails") or {}).get("careerStartDate", "2023-09-25")
