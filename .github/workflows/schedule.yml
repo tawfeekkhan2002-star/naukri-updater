@@ -1,13 +1,19 @@
 name: Twice-Daily Naukri Resume Update
 
 on:
+  workflow_dispatch:
   schedule:
-    # 03:30 UTC = 09:00 AM IST
-    - cron: '30 3 * * *'
-    # 09:30 UTC = 03:00 PM IST
-    - cron: '30 9 * * *'
-  workflow_dispatch: # Allows manual testing anytime
-
+    # Mon–Sat Morning windows (8:30, 9:00, 9:30 AM IST)
+    - cron: '0 3 * * 1-6'
+    - cron: '30 3 * * 1-6'
+    - cron: '0 4 * * 1-6'
+    # Mon–Sat Afternoon windows (2:00, 2:30, 3:00 PM IST)
+    - cron: '30 8 * * 1-6'
+    - cron: '0 9 * * 1-6'
+    - cron: '30 9 * * 1-6'
+    # Sunday once (9:30 AM IST)
+    - cron: '0 4 * * 0'
+    
 permissions:
   contents: read
 
