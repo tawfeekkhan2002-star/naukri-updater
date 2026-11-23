@@ -915,7 +915,7 @@ def main():
         print("⏭️ Skipping PDF resume upload (afternoon light sync).")
 
     # Step 3: Sync all profile sections from profile_data.json
-    sync_profile_data(session, active_bearer, PROFILE_ID)
+    sync_profile_data(session, active_bearer, PROFILE_ID, mode)
 
 
 if __name__ == "__main__":
