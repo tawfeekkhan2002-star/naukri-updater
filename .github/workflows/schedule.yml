@@ -37,4 +37,5 @@ jobs:
           PROFILE_ID: ${{ secrets.PROFILE_ID }}
           NAUKRI_BEARER: ${{ secrets.NAUKRI_BEARER }}
           NAUKRI_COOKIE: ${{ secrets.NAUKRI_COOKIE }}
+          TRIGGER_CRON: ${{ github.event.schedule }}
         run: python update_resume.py
