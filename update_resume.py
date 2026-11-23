@@ -731,7 +731,7 @@ def sync_profile_data(session, active_bearer, profile_id, mode):
     # 1. Resume Headline (Daily — Morning & Afternoon)
     if data.get("resumeHeadline"):
         time.sleep(random.randint(3, 7))
-        update_profile_field(session, active_bearer, profile_id, "resumeHeadline", data["resumeHeadline"])
+        update_fullprofile_field(session, active_bearer, profile_id, "resumeHeadline", data["resumeHeadline"])
 
     # 2. Key Skills (Every 2–3 days: Mon/Wed/Fri/Sun + 1st/25th + Manual, with set rotation)
     if mode["sync_key_skills"]:
@@ -743,17 +743,17 @@ def sync_profile_data(session, active_bearer, profile_id, mode):
                 chosen_skills = ", ".join(chosen_skills)
             print(f"🔄 Selected Key Skills Set {day_slot + 1}/{len(key_skill_sets)}")
             time.sleep(random.randint(3, 7))
-            update_profile_field(session, active_bearer, profile_id, "keySkills", chosen_skills)
+            update_fullprofile_field(session, active_bearer, profile_id, "keySkills", chosen_skills)
         elif data.get("keySkills"):
             time.sleep(random.randint(3, 7))
-            update_profile_field(session, active_bearer, profile_id, "keySkills", data["keySkills"])
+            update_fullprofile_field(session, active_bearer, profile_id, "keySkills", data["keySkills"])
     else:
         print("⏭️ Skipping Key Skills (runs Mon/Wed/Fri/Sun).")
 
     # 3. Profile Summary (Daily — Morning & Afternoon)
     if data.get("summary"):
         time.sleep(random.randint(3, 7))
-        update_profile_field(session, active_bearer, profile_id, "summary", data["summary"])
+        update_fullprofile_field(session, active_bearer, profile_id, "summary", data["summary"])
 
     # 4. Career Profile (Daily — Morning & Afternoon, rotates desiredRoleSets)
     career_profile = data.get("careerProfile")
