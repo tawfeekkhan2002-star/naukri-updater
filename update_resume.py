@@ -5,7 +5,7 @@ import random
 import string
 from datetime import datetime
 from curl_cffi import requests, CurlMime
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 PROFILE_ID = os.environ.get("PROFILE_ID")
 BEARER_TOKEN = os.environ.get("NAUKRI_BEARER")
@@ -20,6 +20,73 @@ USER_AGENT = (
 # Strip IP-bound Akamai cookies and the expired 1-hour nauk_at token
 SKIP_COOKIES = {"ak_bmsc", "bm_sv", "bm_sz", "_abck", "nauk_at"}
 
+IST = timezone(timedelta(hours=5, minutes=30))
+
+WEEKLY_CRON_BUCKETS = {
+    0: {"0 3 * * 1-6", "30 8 * * 1-6"},   # Week A: 8:30 AM / 2:00 PM IST
+    1: {"30 3 * * 1-6", "0 9 * * 1-6"},   # Week B: 9:00 AM / 2:30 PM IST
+    2: {"0 4 * * 1-6", "30 9 * * 1-6"},   # Week C: 9:30 AM / 3:00 PM IST
+}
+
+
+def get_run_mode():
+    """Determines whether this scheduled slot should run and which sections to sync."""
+    event_name = os.getenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    trigger_cron = os.getenv("TRIGGER_CRON", "").strip()
+    now_ist = datetime.now(IST)
+    is_morning = now_ist.hour < 12
+    is_sunday = now_ist.weekday() == 6
+
+    # Manual trigger: always run everything immediately
+    if event_name == "workflow_dispatch" or not trigger_cron:
+        print("🛠️ Manual run detected -> Full Sync (all sections + PDF upload).")
+        return {
+            "should_run": True,
+            "is_morning": is_morning,
+            "upload_resume": True,
+            "sync_key_skills": True,
+            "full_sync": True,
+            "now_ist": now_ist,
+        }
+
+    # Sunday: run once as a full sync
+    if trigger_cron == "0 4 * * 0" or is_sunday:
+        print("☀️ Sunday run -> Full Sync (all sections + PDF upload).")
+        return {
+            "should_run": True,
+            "is_morning": True,
+            "upload_resume": True,
+            "sync_key_skills": True,
+            "full_sync": True,
+            "now_ist": now_ist,
+        }
+
+    # Mon–Sat: only execute the cron matching the active weekly window (0, 1, or 2)
+    week_bucket = now_ist.isocalendar().week % 3
+    if trigger_cron not in WEEKLY_CRON_BUCKETS[week_bucket]:
+        print(f"⏭️ Skipping cron '{trigger_cron}' (active week bucket is {week_bucket}).")
+        return {"should_run": False}
+
+    # Full sync on the 1st (skill startDates) and 25th (careerStartDate) in the morning
+    full_sync = is_morning and now_ist.day in (1, 25)
+    # Key Skills every 2–3 days (Mon=0, Wed=2, Fri=4 mornings) or on full sync days
+    sync_key_skills = full_sync or (is_morning and now_ist.weekday() in (0, 2, 4))
+    # Resume PDF upload once daily in the morning
+    upload_resume = is_morning
+
+    label = "Full Sync" if full_sync else ("Morning Sync" if is_morning else "Afternoon Light Sync")
+    print(
+        f"📅 Active Week Bucket: {week_bucket} | Mode: {label} "
+        f"(PDF={upload_resume}, KeySkills={sync_key_skills}, Full={full_sync})"
+    )
+    return {
+        "should_run": True,
+        "is_morning": is_morning,
+        "upload_resume": upload_resume,
+        "sync_key_skills": sync_key_skills,
+        "full_sync": full_sync,
+        "now_ist": now_ist,
+    }
 
 def generate_file_key():
     """Generates a 14-character Naukri fileKey starting with 'U'."""
@@ -652,61 +719,67 @@ def update_basic_details(session, active_bearer, profile_id, basic_details):
         exit(1)
 
 
-def sync_profile_data(session, active_bearer, profile_id):
-    """Reads profile_data.json and syncs all supported sections to Naukri."""
+def sync_profile_data(session, active_bearer, profile_id, mode):
+    """Syncs profile sections from profile_data.json according to the active run mode."""
     if not os.path.exists("profile_data.json"):
-        print("profile_data.json not found. Skipping profile field updates.")
+        print("profile_data.json not found; skipping profile sync.")
         return
 
     with open("profile_data.json", "r", encoding="utf-8") as f:
         data = json.load(f)
 
-    # 1. Resume Headline
-    headline = data.get("resumeHeadline", "").strip()
-    if headline:
+    # 1. Resume Headline (Daily — Morning & Afternoon)
+    if data.get("resumeHeadline"):
         time.sleep(random.randint(3, 7))
-        update_fullprofile_field(session, active_bearer, profile_id, "resumeHeadline", headline)
+        update_profile_field(session, active_bearer, profile_id, "resumeHeadline", data["resumeHeadline"])
 
-    # 2. Key Skills (deduplicated case-insensitively, accepts string or JSON list)
-    raw_skills = data.get("keySkills")
-    items = (
-        raw_skills
-        if isinstance(raw_skills, list)
-        else raw_skills.split(",") if isinstance(raw_skills, str) else []
-    )
-    seen_keys = set()
-    unique_skills = []
-    for s in items:
-        clean = str(s).strip()
-        if clean and clean.lower() not in seen_keys:
-            seen_keys.add(clean.lower())
-            unique_skills.append(clean)
+    # 2. Key Skills (Every 2–3 days: Mon/Wed/Fri/Sun + 1st/25th + Manual, with set rotation)
+    if mode["sync_key_skills"]:
+        key_skill_sets = data.get("keySkillSets")
+        if isinstance(key_skill_sets, list) and key_skill_sets:
+            day_slot = (mode["now_ist"].timetuple().tm_yday // 2) % len(key_skill_sets)
+            chosen_skills = key_skill_sets[day_slot]
+            if isinstance(chosen_skills, list):
+                chosen_skills = ", ".join(chosen_skills)
+            print(f"🔄 Selected Key Skills Set {day_slot + 1}/{len(key_skill_sets)}")
+            time.sleep(random.randint(3, 7))
+            update_profile_field(session, active_bearer, profile_id, "keySkills", chosen_skills)
+        elif data.get("keySkills"):
+            time.sleep(random.randint(3, 7))
+            update_profile_field(session, active_bearer, profile_id, "keySkills", data["keySkills"])
+    else:
+        print("⏭️ Skipping Key Skills (runs Mon/Wed/Fri/Sun).")
 
-    if unique_skills:
+    # 3. Profile Summary (Daily — Morning & Afternoon)
+    if data.get("summary"):
         time.sleep(random.randint(3, 7))
-        update_fullprofile_field(session, active_bearer, profile_id, "keySkills", ",".join(unique_skills))
+        update_profile_field(session, active_bearer, profile_id, "summary", data["summary"])
 
-    # 3. Profile Summary
-    summary = data.get("summary", "").strip()
-    if summary:
+    # 4. Career Profile (Daily — Morning & Afternoon, rotates desiredRoleSets)
+    career_profile = data.get("careerProfile")
+    if isinstance(career_profile, dict) and career_profile:
         time.sleep(random.randint(3, 7))
-        update_fullprofile_field(session, active_bearer, profile_id, "summary", summary)
+        update_career_profile(session, active_bearer, profile_id, career_profile)
 
-    # Fetch live profile once for IT Skills, Projects, and Employments comparison
-    current_profile = fetch_self_profile(session, active_bearer)
+    # 5. Heavy / Monthly-Increment Sections (Sunday + 1st & 25th + Manual only)
+    if not mode["full_sync"]:
+        print("⏭️ Skipping IT Skills, Projects, Employments & Basic Details (runs Sun / 1st / 25th).")
+        return
 
-    # 4. IT Skills (deduplicated + in-place update + auto lastUsed/experience)
+    current_profile = fetch_current_profile(session, active_bearer)
+
+    # IT Skills (full override + dynamic startDate experience)
     start_date = (data.get("basicDetails") or {}).get("careerStartDate", "2023-09-25")
     if "itSkills" in data and isinstance(data["itSkills"], list):
         time.sleep(random.randint(3, 7))
         update_it_skills(session, active_bearer, profile_id, data["itSkills"], current_profile, start_date)
 
-    # 5. Projects (full override)
+    # Projects (full override)
     if "projects" in data and isinstance(data["projects"], list):
         time.sleep(random.randint(3, 7))
         update_projects(session, active_bearer, profile_id, data["projects"], current_profile)
 
-    # 6. Employments (full override)
+    # Employments (full override)
     if "employments" in data and isinstance(data["employments"], list):
         time.sleep(random.randint(3, 7))
         update_employments(
@@ -717,13 +790,8 @@ def sync_profile_data(session, active_bearer, profile_id):
             data.get("employmentProfile"),
             current_profile,
         )
-    # 7. Career Profile (full override + set rotation)
-    career_profile = data.get("careerProfile")
-    if isinstance(career_profile, dict) and career_profile:
-        time.sleep(random.randint(3, 7))
-        update_career_profile(session, active_bearer, profile_id, career_profile)
-        
-    # 8. Basic Details (auto-calculates experience from careerStartDate)
+
+    # Basic Details (auto-calculates total experience from careerStartDate)
     basic_details = data.get("basicDetails")
     if isinstance(basic_details, dict) and basic_details:
         time.sleep(random.randint(3, 7))
@@ -731,14 +799,21 @@ def sync_profile_data(session, active_bearer, profile_id):
 
 
 def main():
+    print("Starting Naukri Resume Update...")
+    mode = get_run_mode()
+    if not mode["should_run"]:
+        exit(0)  # Use 'return' if this code is inside a def main(): function
+    
+    if os.getenv("GITHUB_EVENT_NAME") == "schedule":
+        wait_sec = random.randint(120, 480)
+    else:
+        wait_sec = random.randint(15, 30)
+    print(f"Waiting {wait_sec}s before request...")
+    time.sleep(wait_sec)
+    
     if not all([PROFILE_ID, BEARER_TOKEN, COOKIE_STRING]):
         print("Missing credentials in GitHub Secrets.")
         exit(1)
-
-    print("Starting Naukri Resume Update...")
-    delay = random.randint(15, 45)
-    print(f"Waiting {delay}s before request...")
-    time.sleep(delay)
 
     session = requests.Session(impersonate="chrome")
 
@@ -757,84 +832,87 @@ def main():
     upload_filename = f"Tawfeek_Java_Full_Stack_{today}.pdf"
     file_key = generate_file_key()
 
-    # Step 1: Upload PDF to validation endpoint
-    print(f"Uploading {upload_filename} (fileKey: {file_key})...")
-    upload_headers = {
-        "accept": "application/json, text/javascript, */*; q=0.01",
-        "accept-language": "en-US,en;q=0.9",
-        "appid": "105",
-        "origin": "https://www.naukri.com",
-        "referer": "https://www.naukri.com/",
-        "sec-fetch-dest": "empty",
-        "sec-fetch-mode": "cors",
-        "sec-fetch-site": "same-site",
-        "systemid": "fileupload",
-        "user-agent": USER_AGENT,
-    }
-
-    with open("Resume.pdf", "rb") as f:
-        pdf_bytes = f.read()
-
-    mp = CurlMime()
-    mp.addpart(name="formKey", data="F51f8e7e54e205")
-    mp.addpart(name="file", content_type="application/pdf", filename=upload_filename, data=pdf_bytes)
-    mp.addpart(name="fileName", data=upload_filename)
-    mp.addpart(name="uploadCallback", data="true")
-    mp.addpart(name="fileKey", data=file_key)
-
-    upload_res = session.post(
-        "https://filevalidation.naukri.com/file",
-        headers=upload_headers,
-        multipart=mp,
-        timeout=30,
-    )
-
-    print(f"Upload Status: {upload_res.status_code}")
-    if upload_res.status_code != 200 or file_key not in upload_res.text:
-        print(f"Upload failed: {upload_res.text}")
-        exit(1)
-
-    # Step 2: Link uploaded file to your Naukri profile
-    print("Linking resume to profile...")
-    save_headers = {
-        "accept": "application/json",
-        "accept-language": "en-US,en;q=0.9",
-        "appid": "105",
-        "authorization": active_bearer,
-        "content-type": "application/json",
-        "origin": "https://www.naukri.com",
-        "referer": "https://www.naukri.com/mnjuser/profile",
-        "sec-fetch-dest": "empty",
-        "sec-fetch-mode": "cors",
-        "sec-fetch-site": "same-origin",
-        "systemid": "105",
-        "user-agent": USER_AGENT,
-        "x-http-method-override": "PUT",
-        "x-requested-with": "XMLHttpRequest",
-    }
-
-    save_res = session.post(
-        f"https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0/users/self/profiles/{PROFILE_ID}/advResume",
-        headers=save_headers,
-        json={
-            "textCV": {
-                "formKey": "F51f8e7e54e205",
-                "fileKey": file_key,
-                "textCvContent": None,
-            }
-        },
-        timeout=30,
-    )
-
-    print(f"Link Status: {save_res.status_code} | Response: {save_res.text}")
-    if save_res.status_code in [200, 204]:
-        print("✅ Successfully updated Naukri resume.")
-    elif save_res.status_code == 401:
-        print("TOKEN EXPIRED (401). Refresh NAUKRI_COOKIE in GitHub Secrets.")
-        exit(1)
+    if mode["upload_resume"]:
+        # Step 1: Upload PDF to validation endpoint
+        print(f"Uploading {upload_filename} (fileKey: {file_key})...")
+        upload_headers = {
+            "accept": "application/json, text/javascript, */*; q=0.01",
+            "accept-language": "en-US,en;q=0.9",
+            "appid": "105",
+            "origin": "https://www.naukri.com",
+            "referer": "https://www.naukri.com/",
+            "sec-fetch-dest": "empty",
+            "sec-fetch-mode": "cors",
+            "sec-fetch-site": "same-site",
+            "systemid": "fileupload",
+            "user-agent": USER_AGENT,
+        }
+    
+        with open("Resume.pdf", "rb") as f:
+            pdf_bytes = f.read()
+    
+        mp = CurlMime()
+        mp.addpart(name="formKey", data="F51f8e7e54e205")
+        mp.addpart(name="file", content_type="application/pdf", filename=upload_filename, data=pdf_bytes)
+        mp.addpart(name="fileName", data=upload_filename)
+        mp.addpart(name="uploadCallback", data="true")
+        mp.addpart(name="fileKey", data=file_key)
+    
+        upload_res = session.post(
+            "https://filevalidation.naukri.com/file",
+            headers=upload_headers,
+            multipart=mp,
+            timeout=30,
+        )
+    
+        print(f"Upload Status: {upload_res.status_code}")
+        if upload_res.status_code != 200 or file_key not in upload_res.text:
+            print(f"Upload failed: {upload_res.text}")
+            exit(1)
+    
+        # Step 2: Link uploaded file to your Naukri profile
+        print("Linking resume to profile...")
+        save_headers = {
+            "accept": "application/json",
+            "accept-language": "en-US,en;q=0.9",
+            "appid": "105",
+            "authorization": active_bearer,
+            "content-type": "application/json",
+            "origin": "https://www.naukri.com",
+            "referer": "https://www.naukri.com/mnjuser/profile",
+            "sec-fetch-dest": "empty",
+            "sec-fetch-mode": "cors",
+            "sec-fetch-site": "same-origin",
+            "systemid": "105",
+            "user-agent": USER_AGENT,
+            "x-http-method-override": "PUT",
+            "x-requested-with": "XMLHttpRequest",
+        }
+    
+        save_res = session.post(
+            f"https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0/users/self/profiles/{PROFILE_ID}/advResume",
+            headers=save_headers,
+            json={
+                "textCV": {
+                    "formKey": "F51f8e7e54e205",
+                    "fileKey": file_key,
+                    "textCvContent": None,
+                }
+            },
+            timeout=30,
+        )
+    
+        print(f"Link Status: {save_res.status_code} | Response: {save_res.text}")
+        if save_res.status_code in [200, 204]:
+            print("✅ Successfully updated Naukri resume.")
+        elif save_res.status_code == 401:
+            print("TOKEN EXPIRED (401). Refresh NAUKRI_COOKIE in GitHub Secrets.")
+            exit(1)
+        else:
+            print(f"Failed to link (HTTP {save_res.status_code}).")
+            exit(1)
     else:
-        print(f"Failed to link (HTTP {save_res.status_code}).")
-        exit(1)
+        print("⏭️ Skipping PDF resume upload (afternoon light sync).")
 
     # Step 3: Sync all profile sections from profile_data.json
     sync_profile_data(session, active_bearer, PROFILE_ID)
