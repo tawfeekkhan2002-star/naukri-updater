@@ -251,8 +251,7 @@ def update_fullprofile_field(session, active_bearer, profile_id, field_name, fie
     if res.status_code in [200, 204]:
         print(f"✅ Successfully updated {field_name}.")
     elif res.status_code == 401:
-        print(f"TOKEN EXPIRED (401) during {field_name} update.")
-        exit(1)
+        handle_401(f"{field_name} update")
     else:
         print(f"Failed to update {field_name} (HTTP {res.status_code}).")
         exit(1)
@@ -389,8 +388,7 @@ def update_it_skills(session, active_bearer, profile_id, it_skills, current_prof
     if res.status_code in [200, 204]:
         print("✅ Successfully pushed fresh IT Skills.")
     elif res.status_code == 401:
-        print("TOKEN EXPIRED (401) during itskills update.")
-        exit(1)
+        handle_401("itskills update")
     else:
         print(f"Failed to update IT Skills (HTTP {res.status_code}).")
         exit(1)
@@ -524,8 +522,7 @@ def update_projects(session, active_bearer, profile_id, projects_list, current_p
     if res.status_code in [200, 204]:
         print("✅ Successfully synced Projects.")
     elif res.status_code == 401:
-        print("TOKEN EXPIRED (401) during projects update.")
-        exit(1)
+        handle_401("projects update")
     else:
         print(f"Failed to sync Projects (HTTP {res.status_code}).")
         exit(1)
@@ -673,8 +670,7 @@ def update_employments(session, active_bearer, profile_id, employments_list, emp
         if res.status_code in [200, 204]:
             print(f"✅ Successfully synced '{entry['organization']} - {entry['designation']}'.")
         elif res.status_code == 401:
-            print("TOKEN EXPIRED (401) during employments update.")
-            exit(1)
+            handle_401("employement update")
         else:
             print(f"Failed to sync employment {idx} (HTTP {res.status_code}).")
             exit(1)
@@ -719,8 +715,7 @@ def update_career_profile(session, active_bearer, profile_id, career_profile):
     if res.status_code in [200, 204]:
         print("✅ Successfully updated Career Profile.")
     elif res.status_code == 401:
-        print("TOKEN EXPIRED (401) during careerProfile update.")
-        exit(1)
+        handle_401("career_profile update")
     else:
         print(f"Failed to update Career Profile (HTTP {res.status_code}).")
         exit(1)
@@ -783,8 +778,7 @@ def update_basic_details(session, active_bearer, profile_id, basic_details):
     if res.status_code in [200, 204]:
         print("✅ Successfully updated Basic Details.")
     elif res.status_code == 401:
-        print("TOKEN EXPIRED (401) during basicDetails update.")
-        exit(1)
+        handle_401("basic details update")
     else:
         print(f"Failed to update Basic Details (HTTP {res.status_code}).")
         exit(1)
@@ -876,7 +870,7 @@ def main():
     print("Starting Naukri Resume Update...")
     mode = get_run_mode()
     if not mode["should_run"]:
-        exit(0)  # Use 'return' if this code is inside a def main(): function
+        return # Use 'return' if this code is inside a def main(): function
     
     if os.getenv("GITHUB_EVENT_NAME") == "schedule":
         wait_sec = random.randint(120, 480)
@@ -980,8 +974,7 @@ def main():
         if save_res.status_code in [200, 204]:
             print("✅ Successfully updated Naukri resume.")
         elif save_res.status_code == 401:
-            print("TOKEN EXPIRED (401). Refresh NAUKRI_COOKIE in GitHub Secrets.")
-            exit(1)
+            handle_401("advResume link")
         else:
             print(f"Failed to link (HTTP {save_res.status_code}).")
             exit(1)
