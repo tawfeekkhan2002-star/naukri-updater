@@ -3,13 +3,13 @@ import json
 import time
 import random
 import string
-from datetime import datetime
-from curl_cffi import requests, CurlMime
 from datetime import datetime, timezone, timedelta
+from curl_cffi import requests, CurlMime
 
 PROFILE_ID = os.environ.get("PROFILE_ID")
 BEARER_TOKEN = os.environ.get("NAUKRI_BEARER")
 COOKIE_STRING = os.environ.get("NAUKRI_COOKIE")
+ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "").strip()
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -22,6 +22,78 @@ SKIP_COOKIES = {"ak_bmsc", "bm_sv", "bm_sz", "_abck", "nauk_at"}
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
+def handle_401(stage):
+    """Logs a GitHub Actions error, flags the workflow for Issue creation, sends an optional push alert, and exits."""
+    timestamp_ist = datetime.now(IST).strftime("%Y-%m-%d %H:%M IST")
+    print(f"::error::TOKEN EXPIRED (401) during {stage}. Refresh NAUKRI_COOKIE in GitHub Secrets.")
+
+    # Flag GitHub Actions step so the workflow opens/updates a 401 Issue
+    gh_env = os.environ.get("GITHUB_ENV")
+    if gh_env:
+        try:
+            with open(gh_env, "a", encoding="utf-8") as f:
+                f.write("NAUKRI_AUTH_EXPIRED=true\n")
+                f.write(f"NAUKRI_AUTH_STAGE={stage}\n")
+        except Exception as e:
+            print(f"⚠️ Could not write GITHUB_ENV: {e}")
+
+    # Optional instant push notification (supports ntfy.sh, Discord, Slack, or generic JSON webhook)
+    if ALERT_WEBHOOK_URL:
+        server = os.environ.get("GITHUB_SERVER_URL", "")
+        repo = os.environ.get("GITHUB_REPOSITORY", "")
+        run_id = os.environ.get("GITHUB_RUN_ID", "")
+        run_url = f"{server}/{repo}/actions/runs/{run_id}" if all([server, repo, run_id]) else ""
+
+        msg = (
+            f"🚨 Naukri Updater 401 — Cookie Expired\n"
+            f"Stage: {stage}\n"
+            f"Time: {timestamp_ist}\n"
+            f"Action: Refresh NAUKRI_COOKIE in GitHub Secrets."
+        )
+        if run_url:
+            msg += f"\nRun: {run_url}"
+
+        try:
+            if "ntfy.sh" in ALERT_WEBHOOK_URL:
+                requests.post(
+                    ALERT_WEBHOOK_URL,
+                    data=msg.encode("utf-8"),
+                    headers={
+                        "Title": "Naukri 401 - Refresh Cookie",
+                        "Priority": "high",
+                        "Tags": "rotating_light",
+                    },
+                    timeout=15,
+                )
+            elif "discord.com/api/webhooks" in ALERT_WEBHOOK_URL or "discordapp.com/api/webhooks" in ALERT_WEBHOOK_URL:
+                requests.post(ALERT_WEBHOOK_URL, json={"content": msg}, timeout=15)
+            else:
+                requests.post(ALERT_WEBHOOK_URL, json={"text": msg}, timeout=15)
+            print("📣 Sent 401 webhook alert.")
+        except Exception as e:
+            print(f"⚠️ Failed to send 401 webhook alert: {e}")
+
+    exit(1)
+
+
+def _normalize_key_skills(raw_skills):
+    """Trims whitespace, deduplicates case-insensitively, and returns a clean comma-separated string."""
+    if isinstance(raw_skills, list):
+        items = raw_skills
+    elif isinstance(raw_skills, str):
+        items = raw_skills.split(",")
+    else:
+        return ""
+
+    seen = set()
+    cleaned = []
+    for item in items:
+        skill = str(item).strip()
+        if skill and skill.lower() not in seen:
+            seen.add(skill.lower())
+            cleaned.append(skill)
+    return ",".join(cleaned)
+    
 WEEKLY_CRON_BUCKETS = {
     0: {"0 3 * * 1-6", "30 8 * * 1-6"},   # Week A: 8:30 AM / 2:00 PM IST
     1: {"30 3 * * 1-6", "0 9 * * 1-6"},   # Week B: 9:00 AM / 2:30 PM IST
@@ -616,10 +688,9 @@ def update_career_profile(session, active_bearer, profile_id, career_profile):
         return
 
     payload = dict(career_profile)
-
-    # Slot 0: Morning run (before 12:00 PM IST / 06:30 UTC) | Slot 1: Afternoon/Evening run
-    now_utc = datetime.now(timezone.utc)
-    slot_index = 0 if (now_utc.hour < 6 or (now_utc.hour == 6 and now_utc.minute < 30)) else 1
+    
+    # Slot 0: Morning run (before 12:00 PM IST) | Slot 1: Afternoon/Evening run
+    slot_index = 0 if datetime.now(IST).hour < 12 else 1
 
     role_sets = payload.pop("desiredRoleSets", None)
     if isinstance(role_sets, list) and role_sets:
@@ -655,9 +726,9 @@ def update_career_profile(session, active_bearer, profile_id, career_profile):
         exit(1)
 
 def calculate_experience(start_date_str):
-    """Calculates exact (years, months) of experience from YYYY-MM-DD to today."""
+    """Calculates exact (years, months) of experience from YYYY-MM-DD to today (IST)."""
     start = datetime.strptime(start_date_str.strip(), "%Y-%m-%d").date()
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(IST).date()
 
     years = today.year - start.year
     months = today.month - start.month
@@ -729,31 +800,34 @@ def sync_profile_data(session, active_bearer, profile_id, mode):
         data = json.load(f)
 
     # 1. Resume Headline (Daily — Morning & Afternoon)
-    if data.get("resumeHeadline"):
+    headline = str(data.get("resumeHeadline") or "").strip()
+    if headline:
         time.sleep(random.randint(3, 7))
-        update_fullprofile_field(session, active_bearer, profile_id, "resumeHeadline", data["resumeHeadline"])
+        update_fullprofile_field(session, active_bearer, profile_id, "resumeHeadline", headline)
 
-    # 2. Key Skills (Every 2–3 days: Mon/Wed/Fri/Sun + 1st/25th + Manual, with set rotation)
+    # 2. Key Skills (Every 2–3 days: Mon/Wed/Fri/Sun + 1st/25th + Manual, with set rotation & cleanup)
     if mode["sync_key_skills"]:
         key_skill_sets = data.get("keySkillSets")
         if isinstance(key_skill_sets, list) and key_skill_sets:
             day_slot = (mode["now_ist"].timetuple().tm_yday // 2) % len(key_skill_sets)
-            chosen_skills = key_skill_sets[day_slot]
-            if isinstance(chosen_skills, list):
-                chosen_skills = ", ".join(chosen_skills)
-            print(f"🔄 Selected Key Skills Set {day_slot + 1}/{len(key_skill_sets)}")
-            time.sleep(random.randint(3, 7))
-            update_fullprofile_field(session, active_bearer, profile_id, "keySkills", chosen_skills)
+            chosen_skills = _normalize_key_skills(key_skill_sets[day_slot])
+            if chosen_skills:
+                print(f"🔄 Selected Key Skills Set {day_slot + 1}/{len(key_skill_sets)}")
+                time.sleep(random.randint(3, 7))
+                update_fullprofile_field(session, active_bearer, profile_id, "keySkills", chosen_skills)
         elif data.get("keySkills"):
-            time.sleep(random.randint(3, 7))
-            update_fullprofile_field(session, active_bearer, profile_id, "keySkills", data["keySkills"])
+            cleaned_skills = _normalize_key_skills(data["keySkills"])
+            if cleaned_skills:
+                time.sleep(random.randint(3, 7))
+                update_fullprofile_field(session, active_bearer, profile_id, "keySkills", cleaned_skills)
     else:
         print("⏭️ Skipping Key Skills (runs Mon/Wed/Fri/Sun).")
 
     # 3. Profile Summary (Daily — Morning & Afternoon)
-    if data.get("summary"):
+    summary = str(data.get("summary") or "").strip()
+    if summary:
         time.sleep(random.randint(3, 7))
-        update_fullprofile_field(session, active_bearer, profile_id, "summary", data["summary"])
+        update_fullprofile_field(session, active_bearer, profile_id, "summary", summary)
 
     # 4. Career Profile (Daily — Morning & Afternoon, rotates desiredRoleSets)
     career_profile = data.get("careerProfile")
