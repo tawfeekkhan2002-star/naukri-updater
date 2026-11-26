@@ -1,7 +1,17 @@
-name: Twice-Daily Naukri Resume Update
+name: Dual-Profile Naukri Resume Update
 
 on:
   workflow_dispatch:
+    inputs:
+      target_profile:
+        description: "Which profile to run manually"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - profile_1
+          - profile_2
   schedule:
     # Mon–Sat Morning windows (8:30, 9:00, 9:30 AM IST)
     - cron: '0 3 * * 1-6'
@@ -20,40 +30,87 @@ permissions:
 
 jobs:
   update-resume:
+    name: Update ${{ matrix.label }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: profile_1
+            label: "Profile 1 (Java Backend)"
+            data_file: profile_data_1.json
+            resume_file: Resume_1.pdf
+            resume_prefix: Tawfeek_Java_Backend
+            week_offset: "0"
+            profile_id_secret: PROFILE_ID
+            bearer_secret: NAUKRI_BEARER
+            cookie_secret: NAUKRI_COOKIE
+          - key: profile_2
+            label: "Profile 2 (Java Full Stack)"
+            data_file: profile_data_2.json
+            resume_file: Resume_2.pdf
+            resume_prefix: Tawfeek_Java_Full_Stack
+            week_offset: "1"
+            profile_id_secret: PROFILE_2_ID
+            bearer_secret: NAUKRI_2_BEARER
+            cookie_secret: NAUKRI_2_COOKIE
+
     steps:
       - name: Checkout Repository
+        if: >-
+          github.event_name != 'workflow_dispatch' ||
+          inputs.target_profile == 'all' ||
+          inputs.target_profile == matrix.key
         uses: actions/checkout@v7
 
       - name: Set up Python
+        if: >-
+          github.event_name != 'workflow_dispatch' ||
+          inputs.target_profile == 'all' ||
+          inputs.target_profile == matrix.key
         uses: actions/setup-python@v7
         with:
           python-version: '3.13'
 
       - name: Install Dependencies
+        if: >-
+          github.event_name != 'workflow_dispatch' ||
+          inputs.target_profile == 'all' ||
+          inputs.target_profile == matrix.key
         run: pip install curl_cffi
 
-      - name: Run Update Script
+      - name: Run Update Script (${{ matrix.label }})
+        if: >-
+          github.event_name != 'workflow_dispatch' ||
+          inputs.target_profile == 'all' ||
+          inputs.target_profile == matrix.key
         env:
-          PROFILE_ID: ${{ secrets.PROFILE_ID }}
-          NAUKRI_BEARER: ${{ secrets.NAUKRI_BEARER }}
-          NAUKRI_COOKIE: ${{ secrets.NAUKRI_COOKIE }}
+          PROFILE_LABEL: ${{ matrix.label }}
+          PROFILE_DATA_FILE: ${{ matrix.data_file }}
+          RESUME_FILE: ${{ matrix.resume_file }}
+          RESUME_PREFIX: ${{ matrix.resume_prefix }}
+          WEEK_BUCKET_OFFSET: ${{ matrix.week_offset }}
+          PROFILE_ID: ${{ secrets[matrix.profile_id_secret] }}
+          NAUKRI_BEARER: ${{ secrets[matrix.bearer_secret] }}
+          NAUKRI_COOKIE: ${{ secrets[matrix.cookie_secret] }}
           TRIGGER_CRON: ${{ github.event.schedule }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: python update_resume.py
 
-      - name: Alert on 401 Cookie Expiry (GitHub Issue)
+      - name: Alert on 401 Cookie Expiry (${{ matrix.label }})
         if: failure() && env.NAUKRI_AUTH_EXPIRED == 'true'
         uses: actions/github-script@v7
         with:
           script: |
-            const title = '🚨 Naukri Cookie Expired (401) — Refresh NAUKRI_COOKIE';
+            const label = '${{ matrix.label }}';
+            const cookieSecret = '${{ matrix.cookie_secret }}';
+            const title = `🚨 Naukri Cookie Expired (401) — ${label}`;
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const stage = process.env.NAUKRI_AUTH_STAGE || 'unknown stage';
             const body = [
-              `Naukri returned **HTTP 401 (Unauthorized)** during **${stage}**.`,
+              `Naukri returned **HTTP 401 (Unauthorized)** for **${label}** during **${stage}**.`,
               '',
-              '**Action required:** Copy a fresh `Cookie` header from an active Naukri browser session and update `NAUKRI_COOKIE` in repository secrets.',
+              `**Action required:** Copy a fresh \`Cookie\` header for **${label}** and update \`${cookieSecret}\` in repository secrets.`,
               '',
               `- **Workflow run:** ${runUrl}`,
               `- **Triggered by:** \`${context.eventName}\``
