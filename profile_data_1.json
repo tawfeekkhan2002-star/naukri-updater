@@ -1,0 +1,159 @@
+{
+  "resumeHeadline": "Senior Software Engineer | 3+ Yrs Java Backend | Java 17/21, Spring Boot 3, Microservices, Kafka, REST, GraphQL, AWS, Docker, K8s, GenAI/RAG | Intuit QuickBooks | AWS & Claude Certified | 15 Days Notice",
+  "summary": "Senior Software Engineer with 3+ years of experience building scalable Java microservices, event-driven systems, and distributed backends for global SaaS products. At Persistent Systems (Client: Intuit QuickBooks Online), I design high-throughput backend services serving millions of SMBs across 200+ regions. Core Stack: Java 8/11/17/21, Spring Boot 3.x, Microservices, REST APIs, GraphQL, Apache Kafka, Spring Security, Hibernate/JPA, PostgreSQL, MySQL, Redis, AWS, Docker, Kubernetes, Jenkins CI/CD, and GenAI (Spring AI, RAG, LLM). Impact: delivered 2 production microservices and 5 backend features with zero regressions, cut API response time by 35% and downtime by 30%, maintained 85% JUnit 5/Mockito coverage, and mentored 4 junior developers. Built an AI Document Management System (Java 21, Kafka, pgvector, Keycloak). AWS Certified Cloud Practitioner & Claude Certified Architect. Available in 15 days.",
+  "keySkillSets": [
+    "Java, Java 17, Core Java, Spring Boot, Microservices, REST APIs, GraphQL, Hibernate, JPA, Spring Security, Apache Kafka, Event-Driven Architecture, PostgreSQL, MySQL, Redis, AWS, Docker, Kubernetes, System Design, Distributed Systems, Multithreading, JUnit, Mockito, Git",
+    "Java, Java 21, Spring Boot, Microservices, REST APIs, Apache Kafka, PostgreSQL, MySQL, Redis, NoSQL, AWS, Docker, Kubernetes, CI/CD, Jenkins, Maven, Keycloak, OAuth 2.0, JWT, Generative AI, Spring AI, LLM, RAG, Prompt Engineering, SOLID Principles"
+  ],
+  "noticePeriod": "15 Days or less",
+  "itSkills": [
+    { "skill": "Java", "version": "17" },
+    { "skill": "Spring Boot", "version": "3.x" },
+    { "skill": "Microservices" },
+    { "skill": "Rest APIs" },
+    { "skill": "GraphQL" },
+    { "skill": "Apache Kafka" },
+    { "skill": "Hibernate" },
+    { "skill": "Spring Security" },
+    { "skill": "Postgresql" },
+    { "skill": "MySQL" },
+    { "skill": "SQL" },
+    { "skill": "Redis" },
+    { "skill": "NoSQL" },
+    { "skill": "AWS" },
+    { "skill": "Docker" },
+    { "skill": "Kubernetes" },
+    { "skill": "Ci/Cd" },
+    { "skill": "Jenkins" },
+    { "skill": "GIT" },
+    { "skill": "Maven" },
+    { "skill": "JUnit", "version": "5" },
+    { "skill": "Mockito" },
+    { "skill": "Jwt" },
+    { "skill": "Keycloak" },
+    { "skill": "Generative AI", "startDate": "2026-05-01" },
+    { "skill": "LLM", "startDate": "2026-05-01" },
+    { "skill": "RAG", "startDate": "2026-05-01" }
+  ],
+  "projects": [
+    {
+      "title": "QuickBooks Online (QBO)",
+      "client": "Intuit",
+      "status": "inProgress",
+      "startDate": "2023-09-01",
+      "endDate": "",
+      "details": "Backend engineer on Intuit QuickBooks Online, a global cloud accounting SaaS platform serving millions of SMBs across 200+ regions. Designed and launched 2 production microservices and 5 backend features in Java 17 and Spring Boot 3.x exposing REST and GraphQL APIs, cutting average API response time by 35%. Built asynchronous Apache Kafka event-driven pipelines with MySQL/PostgreSQL persistence and Redis caching. Owned P0 incident root-cause analysis across AWS and Kubernetes services, reducing downtime by 30%. Sustained 85% JUnit 5/Mockito coverage with zero critical production defects."
+    },
+    {
+      "title": "AI-Powered Document Management System - Microservices, Kafka, Spring AI (RAG)",
+      "client": "Personal Project",
+      "status": "finished",
+      "startDate": "2026-06-01",
+      "endDate": "2026-09-01",
+      "details": "Event-driven microservices platform (Java 21, Spring Boot 3.2, Spring Cloud Gateway) where uploaded documents are asynchronously processed via Apache Kafka for AI summarization, tagging, and Retrieval-Augmented Generation (RAG) chat. Uses Spring AI + Ollama (Llama 3.2) with PostgreSQL pgvector semantic search, Keycloak OAuth 2.0 / RBAC and M2M JWTs, MinIO S3-compatible storage, Flyway migrations, and Docker Compose."
+    },
+    {
+      "title": "Online Booking Backend Clone (Real-Time System)",
+      "client": "Personal Project",
+      "status": "finished",
+      "startDate": "2024-01-01",
+      "endDate": "2024-03-01",
+      "details": "Production-grade RESTful backend with 30+ endpoints for user management, property listings, bookings, and availability using Java 17, Spring Boot 3, Spring Security (JWT + RBAC), Spring Data JPA/Hibernate, and PostgreSQL. Implemented transactional double-booking prevention, DTO mapping, global exception handling, OpenAPI/Swagger docs, Dockerization, and JUnit 5/Mockito unit tests."
+    }
+  ],
+  "employments": [
+    {
+      "employmentType": "current",
+      "organization": "Persistent Systems Limited",
+      "organizationId": "3835862",
+      "designation": "Senior Software Engineer",
+      "designationId": "80",
+      "startDate": "2023-09-25",
+      "endDate": "",
+      "experienceType": "F",
+      "keySkills": "Java, Spring Boot, Microservices, Apache Kafka, GraphQL, REST APIs, PostgreSQL, MySQL, Redis, AWS, Docker, Kubernetes",
+      "jobDescription": "Client: Intuit QuickBooks Online (QBO) serving millions of SMBs across 200+ regions. Designed and shipped 2 production microservices and 5 backend features using Java 17, Spring Boot 3.x, GraphQL, and REST APIs under SOLID principles, cutting API response time by 35%. Built asynchronous event-driven integrations with Apache Kafka, MySQL/PostgreSQL, and Redis caching. Owned P0 production incident RCA across AWS and Kubernetes, reducing downtime by 30%. Performed impact analysis on 50+ code changes across 200+ global regions with zero production regressions. Enforced OAuth 2.0/RBAC security compliance, sustained 85% JUnit 5/Mockito test coverage, and mentored 4 junior developers (+20% code quality scores)."
+    },
+    {
+      "employmentType": "previous",
+      "organization": "Persistent Systems Limited",
+      "organizationId": "3835862",
+      "designation": "Full Stack Developer Intern",
+      "startDate": "2023-01-01",
+      "endDate": "2023-06-30",
+      "experienceType": "F",
+      "keySkills": "Java, Spring Boot, Hibernate, MySQL, REST APIs",
+      "jobDescription": "Developed an Online Exam Portal web application using Java, Spring Boot, Hibernate, and MySQL in Agile sprints. Built technical Proofs-of-Concept (POCs) to validate architecture feasibility, earning a full-time pre-placement offer."
+    }
+  ],
+  "employmentProfile": {
+    "fixedCtc": "800000",
+    "variableCtc": "",
+    "experienceYears": 3,
+    "experienceMonths": 2
+  },
+  "careerProfile": {
+    "entityIndustryTypeId": { "id": 109 },
+    "entityDepartment": { "id": 5, "value": "Engineering - Software & QA" },
+    "entityRoleCategory": { "id": 1028, "value": "Software Development" },
+    "entityRole": { "id": 259, "value": "Back End Developer" },
+    "desiredJobType": ["", "permanent"],
+    "desiredEmploymentType": ["Full Time"],
+    "newLocationPrefId": [
+      { "id": "97", "value": "Bengaluru" },
+      { "id": "139", "value": "Pune" },
+      { "id": "17", "value": "Hyderabad" },
+      { "id": "134", "value": "Mumbai" },
+      { "id": "183", "value": "Chennai" },
+      { "id": "220", "value": "Noida" },
+      { "id": "73", "value": "Gurugram" },
+      { "id": "6", "value": "New Delhi" },
+      { "id": "9513", "value": "Remote" }
+    ],
+    "desiredRoleSets": [
+      [
+        { "id": "126329", "value": "Java Back End Developer" },
+        { "id": "126370", "value": "Java Spring Boot Developer" },
+        { "id": "126354", "value": "Java Microservice Developer" },
+        { "id": "2700", "value": "Java Developer" },
+        { "id": "80", "value": "Senior Software Engineer" }
+      ],
+      [
+        { "id": "106422", "value": "Backend Java Developer" },
+        { "id": "126354", "value": "Java Microservice Developer" },
+        { "id": "126370", "value": "Java Spring Boot Developer" },
+        { "id": "2700", "value": "Java Developer" },
+        { "id": "249", "value": "Software Engineer" }
+      ]
+    ],
+    "shiftPrefTime": { "id": "F", "value": "Flexible" },
+    "expectedCtcCurrency": "INR",
+    "absoluteExpectedCtc": "1400000",
+    "joinDate": ""
+  },
+  "basicDetails": {
+    "careerStartDate": "2023-09-25",
+    "profile": {
+      "name": "Tawfeek Khan",
+      "city": { "id": 97, "value": "Bengaluru", "subValue": "" },
+      "country": { "id": 11, "value": "INDIA" },
+      "noticePeriod": { "id": 1, "value": "15 Days or less" },
+      "currency": "INR",
+      "absoluteCtc": "800000"
+    },
+    "user": {
+      "mobile": "9370418072",
+      "residencePhone": {
+        "countryCode": "",
+        "areaCode": "",
+        "phoneNumber": ""
+      }
+    },
+    "profileAdditional": {
+      "fixedCtc": "800000",
+      "variableCtc": "",
+      "stocks": [],
+      "salaryDDId": 1
+    }
+  }
+}
