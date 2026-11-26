@@ -10,6 +10,11 @@ PROFILE_ID = os.environ.get("PROFILE_ID")
 BEARER_TOKEN = os.environ.get("NAUKRI_BEARER")
 COOKIE_STRING = os.environ.get("NAUKRI_COOKIE")
 ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "").strip()
+PROFILE_LABEL = os.environ.get("PROFILE_LABEL", "Profile 1").strip()
+PROFILE_DATA_FILE = os.environ.get("PROFILE_DATA_FILE", "profile_data.json").strip()
+RESUME_FILE = os.environ.get("RESUME_FILE", "Resume.pdf").strip()
+RESUME_PREFIX = os.environ.get("RESUME_PREFIX", "Tawfeek_Java_Full_Stack").strip()
+WEEK_BUCKET_OFFSET = int(os.environ.get("WEEK_BUCKET_OFFSET", "0"))
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -25,7 +30,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 def handle_401(stage):
     """Logs a GitHub Actions error, flags the workflow for Issue creation, sends an optional push alert, and exits."""
     timestamp_ist = datetime.now(IST).strftime("%Y-%m-%d %H:%M IST")
-    print(f"::error::TOKEN EXPIRED (401) during {stage}. Refresh NAUKRI_COOKIE in GitHub Secrets.")
+    print(f"::error::[{PROFILE_LABEL}] TOKEN EXPIRED (401) during {stage}. Refresh cookie in GitHub Secrets.")
 
     # Flag GitHub Actions step so the workflow opens/updates a 401 Issue
     gh_env = os.environ.get("GITHUB_ENV")
@@ -45,7 +50,7 @@ def handle_401(stage):
         run_url = f"{server}/{repo}/actions/runs/{run_id}" if all([server, repo, run_id]) else ""
 
         msg = (
-            f"🚨 Naukri Updater 401 — Cookie Expired\n"
+            f"🚨 Naukri Updater 401 [{PROFILE_LABEL}] — Cookie Expired\n"
             f"Stage: {stage}\n"
             f"Time: {timestamp_ist}\n"
             f"Action: Refresh NAUKRI_COOKIE in GitHub Secrets."
@@ -134,7 +139,7 @@ def get_run_mode():
         }
 
     # Mon–Sat: only execute the cron matching the active weekly window (0, 1, or 2)
-    week_bucket = now_ist.isocalendar().week % 3
+    week_bucket = (now_ist.isocalendar().week + WEEK_BUCKET_OFFSET) % 3
     if trigger_cron not in WEEKLY_CRON_BUCKETS[week_bucket]:
         print(f"⏭️ Skipping cron '{trigger_cron}' (active week bucket is {week_bucket}).")
         return {"should_run": False}
@@ -786,11 +791,11 @@ def update_basic_details(session, active_bearer, profile_id, basic_details):
 
 def sync_profile_data(session, active_bearer, profile_id, mode):
     """Syncs profile sections from profile_data.json according to the active run mode."""
-    if not os.path.exists("profile_data.json"):
-        print("profile_data.json not found; skipping profile sync.")
+    if not os.path.exists(PROFILE_DATA_FILE):
+        print(f"{PROFILE_DATA_FILE} not found; skipping profile sync.")
         return
 
-    with open("profile_data.json", "r", encoding="utf-8") as f:
+    with open(PROFILE_DATA_FILE, "r", encoding="utf-8") as f:
         data = json.load(f)
 
     # 1. Resume Headline (Daily — Morning & Afternoon)
@@ -867,7 +872,7 @@ def sync_profile_data(session, active_bearer, profile_id, mode):
 
 
 def main():
-    print("Starting Naukri Resume Update...")
+    print(f"Starting Naukri Resume Update [{PROFILE_LABEL}] (data={PROFILE_DATA_FILE}, pdf={RESUME_FILE})...")
     mode = get_run_mode()
     if not mode["should_run"]:
         return # Use 'return' if this code is inside a def main(): function
@@ -899,6 +904,7 @@ def main():
     today = datetime.now().strftime("%d-%m-%Y")
     upload_filename = f"Tawfeek_Java_Full_Stack_{today}.pdf"
     file_key = generate_file_key()
+    upload_filename = f"{RESUME_PREFIX}_{today}.pdf"
 
     if mode["upload_resume"]:
         # Step 1: Upload PDF to validation endpoint
@@ -915,8 +921,11 @@ def main():
             "systemid": "fileupload",
             "user-agent": USER_AGENT,
         }
-    
-        with open("Resume.pdf", "rb") as f:
+
+        if not os.path.exists(RESUME_FILE):
+            print(f"❌ Resume file '{RESUME_FILE}' not found.")
+            exit(1)
+        with open(RESUME_FILE, "rb") as f:
             pdf_bytes = f.read()
     
         mp = CurlMime()
