@@ -37,28 +37,43 @@
   ],
   "projects": [
     {
-      "title": "QuickBooks Online (QBO)",
-      "client": "Intuit",
-      "status": "inProgress",
+      "projectTitle": "QuickBooks Online (QBO)",
+      "clientName": "Intuit",
       "startDate": "2023-09-01",
       "endDate": "",
-      "details": "Backend engineer on Intuit QuickBooks Online, a global cloud accounting SaaS platform serving millions of SMBs across 200+ regions. Designed and launched 2 production microservices and 5 backend features in Java 17 and Spring Boot 3.x exposing REST and GraphQL APIs, cutting average API response time by 35%. Built asynchronous Apache Kafka event-driven pipelines with MySQL/PostgreSQL persistence and Redis caching. Owned P0 incident root-cause analysis across AWS and Kubernetes services, reducing downtime by 30%. Sustained 85% JUnit 5/Mockito coverage with zero critical production defects."
+      "employmentType": "Full Time",
+      "isOnSiteProject": false,
+      "projectDetails": "Backend engineer on Intuit QuickBooks Online, a global cloud accounting SaaS platform serving millions of SMBs across 200+ regions. Designed and launched 2 production microservices and 5 backend features in Java 17 and Spring Boot 3.x exposing REST and GraphQL APIs, cutting average API response time by 35%. Built asynchronous Apache Kafka event-driven pipelines with MySQL/PostgreSQL persistence and Redis caching. Owned P0 incident root-cause analysis across AWS and Kubernetes services, reducing downtime by 30%. Sustained 85% JUnit 5/Mockito coverage with zero critical production defects.",
+      "skills": "Java 17, Spring Boot, Microservices, Kafka, GraphQL, REST, PostgreSQL, Redis, AWS",
+      "role": "Backend microservice development, Kafka event pipelines, REST/GraphQL APIs, AWS/K8s incident RCA, and unit testing",
+      "teamSize": 6,
+      "designation": { "id": 10, "value": "Programmer" }
     },
     {
-      "title": "AI-Powered Document Management System - Microservices, Kafka, Spring AI (RAG)",
-      "client": "Personal Project",
-      "status": "finished",
+      "projectTitle": "AI-Powered Document Management System - Microservices, Kafka, Spring AI (RAG)",
+      "clientName": "Personal Project",
       "startDate": "2026-06-01",
       "endDate": "2026-09-01",
-      "details": "Event-driven microservices platform (Java 21, Spring Boot 3.2, Spring Cloud Gateway) where uploaded documents are asynchronously processed via Apache Kafka for AI summarization, tagging, and Retrieval-Augmented Generation (RAG) chat. Uses Spring AI + Ollama (Llama 3.2) with PostgreSQL pgvector semantic search, Keycloak OAuth 2.0 / RBAC and M2M JWTs, MinIO S3-compatible storage, Flyway migrations, and Docker Compose."
+      "employmentType": "Full Time",
+      "isOnSiteProject": false,
+      "projectDetails": "Event-driven microservices platform (Java 21, Spring Boot 3.2, Spring Cloud Gateway) where uploaded documents are asynchronously processed via Apache Kafka for AI summarization, tagging, and Retrieval-Augmented Generation (RAG) chat. Uses Spring AI + Ollama (Llama 3.2) with PostgreSQL pgvector semantic search, Keycloak OAuth 2.0 / RBAC and M2M JWTs, MinIO S3-compatible storage, Flyway migrations, and Docker Compose.",
+      "skills": "Java 21, Spring Boot, Microservices, Kafka, Spring AI, RAG, PostgreSQL, Keycloak",
+      "role": "Architected and built 4 Spring Boot microservices, Kafka event pipeline, pgvector RAG service, and Keycloak security",
+      "teamSize": 1,
+      "designation": { "id": 10, "value": "Programmer" }
     },
     {
-      "title": "Online Booking Backend Clone (Real-Time System)",
-      "client": "Personal Project",
-      "status": "finished",
+      "projectTitle": "Online Booking Backend Clone - REST API",
+      "clientName": "Personal Project",
       "startDate": "2024-01-01",
       "endDate": "2024-03-01",
-      "details": "Production-grade RESTful backend with 30+ endpoints for user management, property listings, bookings, and availability using Java 17, Spring Boot 3, Spring Security (JWT + RBAC), Spring Data JPA/Hibernate, and PostgreSQL. Implemented transactional double-booking prevention, DTO mapping, global exception handling, OpenAPI/Swagger docs, Dockerization, and JUnit 5/Mockito unit tests."
+      "employmentType": "Full Time",
+      "isOnSiteProject": false,
+      "projectDetails": "Production-grade RESTful backend with 30+ endpoints for user management, property listings, bookings, and availability using Java 17, Spring Boot 3, Spring Security (JWT + RBAC), Spring Data JPA/Hibernate, and PostgreSQL. Implemented transactional double-booking prevention, DTO mapping, global exception handling, OpenAPI/Swagger docs, Dockerization, and JUnit 5/Mockito unit tests.",
+      "skills": "Java 17, Spring Boot, Spring Security, JWT, Hibernate, PostgreSQL, Docker, JUnit",
+      "role": "Designed and built RESTful backend with transactional booking logic, JWT RBAC security, and unit test suite",
+      "teamSize": 1,
+      "designation": { "id": 10, "value": "Programmer" }
     }
   ],
   "employments": [
