@@ -74,7 +74,7 @@
       "startDate": "2023-09-25",
       "endDate": "",
       "experienceType": "F",
-      "keySkills": "Java, Spring Boot, Microservices, Apache Kafka, GraphQL, REST APIs, React.js, JavaScript, PostgreSQL, MySQL, Redis, AWS",
+      "keySkills": "Java, Spring Boot, Microservices, Apache Kafka, GraphQL, REST APIs, React.js, PostgreSQL, AWS",
       "jobDescription": "Client: Intuit QuickBooks Online (QBO) serving millions of SMBs across 200+ regions. Designed and shipped 2 scalable production microservices and 5 backend features in Java 17 and Spring Boot 3.x (REST/GraphQL), reducing API response time by 35%. Built asynchronous Kafka event-driven integrations with MySQL/PostgreSQL and Redis caching. Developed full-stack React.js UI components wired end-to-end to backend APIs. Operated in AWS/Kubernetes CI/CD pipelines cutting downtime by 30%, sustained 85% JUnit 5/Mockito coverage, enforced OAuth 2.0/RBAC security compliance, and mentored 4 junior developers (+20% code quality)."
     },
     {
