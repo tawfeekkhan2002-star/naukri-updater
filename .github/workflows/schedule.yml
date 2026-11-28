@@ -34,22 +34,22 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix:
+matrix:
         include:
           - key: profile_1
-            label: "Profile 1 (Java Backend)"
-            data_file: profile_data_1.json
-            resume_file: Resume_1.pdf
-            resume_prefix: Tawfeek_Java_Backend
+            label: "Profile 1 (Java Full Stack - tawfeekkhan2002)"
+            data_file: profile_data_2.json
+            resume_file: Resume_2.pdf
+            resume_prefix: Tawfeek_Java_Full_Stack
             week_offset: "0"
             profile_id_secret: PROFILE_ID
             bearer_secret: NAUKRI_BEARER
             cookie_secret: NAUKRI_COOKIE
           - key: profile_2
-            label: "Profile 2 (Java Full Stack)"
-            data_file: profile_data_2.json
-            resume_file: Resume_2.pdf
-            resume_prefix: Tawfeek_Java_Full_Stack
+            label: "Profile 2 (Java Backend - khantawfeek00)"
+            data_file: profile_data_1.json
+            resume_file: Resume_1.pdf
+            resume_prefix: Tawfeek_Java_Backend
             week_offset: "1"
             profile_id_secret: PROFILE_2_ID
             bearer_secret: NAUKRI_2_BEARER
