@@ -13,15 +13,19 @@ on:
           - profile_1
           - profile_2
   schedule:
-    # Mon–Sat Morning windows (8:30, 9:00, 9:30 AM IST)
-    - cron: '0 3 * * 1-6'
-    - cron: '30 3 * * 1-6'
-    - cron: '0 4 * * 1-6'
-    # Mon–Sat Afternoon windows (2:00, 2:30, 3:00 PM IST)
-    - cron: '30 8 * * 1-6'
-    - cron: '0 9 * * 1-6'
-    - cron: '30 9 * * 1-6'
-    # Sunday once (9:30 AM IST)
+    # Mon–Fri Morning windows (8:30, 9:00, 9:30 AM IST) -> PDF + Morning Sync
+    - cron: '0 3 * * 1-5'
+    - cron: '30 3 * * 1-5'
+    - cron: '0 4 * * 1-5'
+    # Mon–Fri Midday windows (10:45, 11:00, 11:15 AM IST) -> Light Headline Bump
+    - cron: '15 5 * * 1-5'
+    - cron: '30 5 * * 1-5'
+    - cron: '45 5 * * 1-5'
+    # Mon–Fri Afternoon windows (1:45, 2:00, 2:15 PM IST) -> Light Headline Bump
+    - cron: '15 8 * * 1-5'
+    - cron: '30 8 * * 1-5'
+    - cron: '45 8 * * 1-5'
+    # Sunday once (9:30 AM IST) -> Weekly Full Sync
     - cron: '0 4 * * 0'
 
 permissions:
