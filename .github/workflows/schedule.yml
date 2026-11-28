@@ -34,8 +34,6 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      strategy:
-      fail-fast: false
       matrix:
         include:
           - key: profile_1
