@@ -100,10 +100,12 @@ def _normalize_key_skills(raw_skills):
             cleaned.append(skill)
     return ",".join(cleaned)
     
+MORNING_CRONS = {"0 3 * * 1-5", "30 3 * * 1-5", "0 4 * * 1-5"}
+
 WEEKLY_CRON_BUCKETS = {
-    0: {"0 3 * * 1-6", "30 8 * * 1-6"},   # Week A: 8:30 AM / 2:00 PM IST
-    1: {"30 3 * * 1-6", "0 9 * * 1-6"},   # Week B: 9:00 AM / 2:30 PM IST
-    2: {"0 4 * * 1-6", "30 9 * * 1-6"},   # Week C: 9:30 AM / 3:00 PM IST
+    0: {"0 3 * * 1-5", "15 5 * * 1-5", "15 8 * * 1-5"},   # Week A: 8:30 AM / 10:45 AM / 1:45 PM IST
+    1: {"30 3 * * 1-5", "30 5 * * 1-5", "30 8 * * 1-5"},  # Week B: 9:00 AM / 11:00 AM / 2:00 PM IST
+    2: {"0 4 * * 1-5", "45 5 * * 1-5", "45 8 * * 1-5"},   # Week C: 9:30 AM / 11:15 AM / 2:15 PM IST
 }
 
 
@@ -112,7 +114,7 @@ def get_run_mode():
     event_name = os.getenv("GITHUB_EVENT_NAME", "workflow_dispatch")
     trigger_cron = os.getenv("TRIGGER_CRON", "").strip()
     now_ist = datetime.now(IST)
-    is_morning = now_ist.hour < 12
+    is_morning = trigger_cron in MORNING_CRONS
     is_sunday = now_ist.weekday() == 6
 
     # Manual trigger: always run everything immediately
