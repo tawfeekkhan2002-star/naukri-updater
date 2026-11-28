@@ -23,7 +23,8 @@ USER_AGENT = (
 )
 
 # Strip IP-bound Akamai cookies and the expired 1-hour nauk_at token
-SKIP_COOKIES = {"ak_bmsc", "bm_sv", "bm_sz", "_abck", "nauk_at"}
+# SKIP_COOKIES = {"ak_bmsc", "bm_sv", "bm_sz", "_abck", "nauk_at"}
+SKIP_COOKIES = {"ak_bmsc", "bm_sv", "bm_sz", "bm_mi", "bm_so", "bm_lso", "_abck", "nauk_at"}
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
