@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-matrix:
+      matrix:
         include:
           - key: profile_1
             label: "Profile 1 (Java Full Stack - tawfeekkhan2002)"
