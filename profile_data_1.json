@@ -111,7 +111,7 @@
     "entityIndustryTypeId": { "id": 109 },
     "entityDepartment": { "id": 5, "value": "Engineering - Software & QA" },
     "entityRoleCategory": { "id": 1028, "value": "Software Development" },
-    "entityRole": { "id": 259, "value": "Back End Developer" },
+    "entityRole": { "id": 255, "value": "Back End Developer" },
     "desiredJobType": ["", "permanent"],
     "desiredEmploymentType": ["Full Time"],
     "newLocationPrefId": [
