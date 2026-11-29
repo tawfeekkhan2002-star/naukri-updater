@@ -150,7 +150,7 @@
     "careerStartDate": "2023-09-25",
     "profile": {
       "name": "Tawfeek Khan",
-      "city": { "id": 97, "value": "Bengaluru", "subValue": "" },
+      "city": { "id": 139, "value": "Pune", "subValue": "" },
       "country": { "id": 11, "value": "INDIA" },
       "noticePeriod": { "id": 1, "value": "15 Days or less" },
       "currency": "INR",
