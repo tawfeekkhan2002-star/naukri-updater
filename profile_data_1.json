@@ -168,7 +168,8 @@
       "fixedCtc": "800000",
       "variableCtc": "",
       "stocks": [],
-      "salaryDDId": 1
+      "salaryDDId": 1,
+      "locality": { "id": "24434", "value": "Hinjewadi" }
     }
   }
 }
