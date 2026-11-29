@@ -112,7 +112,7 @@
     "entityDepartment": { "id": 5, "value": "Engineering - Software & QA" },
     "entityRoleCategory": { "id": 1028, "value": "Software Development" },
     "entityRole": { "id": 255, "value": "Back End Developer" },
-    "desiredJobType": ["", "permanent"],
+    "desiredJobType": ["permanent"],
     "desiredEmploymentType": ["Full Time"],
     "newLocationPrefId": [
       { "id": "97", "value": "Bengaluru" },
